@@ -1,0 +1,181 @@
+# Design Document — Guitar Fretboard App
+
+> Living document. Captures the agreed plan: what we're building, the key
+> decisions, and the order we build in. Update it as decisions change.
+
+## 1. Goal
+
+An interactive web app that helps guitar players find **scales** and **chords**
+on the fretboard. Pick a key and a scale/chord, see the matching notes light up
+across all six strings, and click a position to hear the note. Eventually a
+public site.
+
+## 2. Architecture
+
+Three layers, with a strict dependency rule:
+
+```
+src/theory/   pure music-theory math   (no React, no DOM)
+     ▲
+src/components/  React / SVG presentation  (consumes theory, owns no theory math)
+     ▲
+src/audio/    Web Audio wrappers, behind an interface  (isolated from rendering)
+```
+
+**The discipline:** theory math must never import React; components must never
+own theory state — they call theory functions and render the result. This keeps
+the theory unit-testable headless and the UI swappable.
+
+## 3. Key decisions
+
+| Area | Decision | Rationale |
+|------|----------|-----------|
+| **Audio** | Not a v1 focus. A simple Web Audio **oscillator** behind a swappable `NotePlayer` interface. | Trivial to implement now; a sampled real-guitar player drops in later behind the same interface with zero component changes. |
+| **State** | **URL is the source of truth** for selections (`?key=A&scale=minor`). Transient UI state stays local React state. | Shareable / bookmarkable links — valuable for a public site. Selections survive reload. |
+| **Build order** | Fretboard that can display notes **first**, then scale highlighting on top. | The fretboard is the surface every feature renders onto. Later features = "compute a note set → hand it to the fretboard," not rewrites. |
+| **Rendering** | SVG, not Canvas. | Each note is a real DOM node → easy click-to-play and accessibility. Perf is a non-issue at this scale. |
+| **Styling** | Tailwind utilities only; `@theme`/`@layer` in `index.css` if needed. | Per project conventions. |
+| **Tuning** | Standard EADGBE only for v1. | Custom tunings (drop D, DADGAD) are post-v1, but the model is built to allow them. |
+
+## 4. The theory layer (`src/theory/`)
+
+The core. Pure functions over plain data — no classes-with-behavior, no React.
+
+### 4.0 Two-step separation (the central idea)
+
+The theory layer does **two distinct jobs**, kept separate:
+
+1. **"What notes" — instrument-agnostic.** Given a key + scale/chord, return the
+   group of notes. This is just music theory on paper — the same answer a piano
+   player would give. It knows *nothing* about guitars, strings, or frets.
+
+   ```
+   notesInScale("A", "minor")  →  { A, B, C, D, E, F, G }
+   notesInChord("E", "maj7")   →  { E, G#, B, D# }
+   ```
+
+2. **"Where on the fretboard" — instrument-specific.** Given a note group + a
+   tuning + a fret count, return every position on the neck where those notes
+   fall. This is the only part that knows about strings and frets.
+
+   ```
+   positionsForNotes(noteSet, STANDARD_TUNING, 22)
+     →  [ { string: 5, fret: 0, pitch: "E2" }, { string: 5, fret: 5, pitch: "A2" }, … ]
+   ```
+
+**Why separate:** step 1 never has to think about guitars (so it works for any
+tuning, or even another instrument later), and step 2 doesn't care where the
+note group came from — scale, chord, arpeggio, a single note all flow through the
+*same* mapper. Data flow into the UI mirrors this exactly:
+`note-set → positions → SVG`.
+
+**Annotation:** step 1 returns notes tagged with their **scale degree / interval**
+(e.g. `{ pitchClass: 9, degree: 1, label: "R" }` for the root), not a bare set.
+The mapper carries the tag through, so the fretboard can color the root
+differently from the 3rd, 5th, etc.
+
+**Pitch model**
+- **Pitch class** = integer `0–11` internally (`C=0, C#=1, … B=11`). Cheap math.
+- **Note name / spelling** = chosen per key (e.g. key of A uses `C#`, key of Db
+  uses `Db`). A spelling helper maps pitch class → display name given a key.
+- **Pitch** (octave matters) = scientific pitch notation, e.g. `E2` = open low E.
+  Represented as `{ pitchClass, octave }` or a MIDI-style integer.
+
+**Intervals & formulas**
+- Scales as semitone patterns from the root, e.g. major `[0,2,4,5,7,9,11]`,
+  natural minor `[0,2,3,5,7,8,10]`, pentatonics, etc.
+- Chords as interval sets, e.g. major triad `[0,4,7]`, minor `[0,3,7]`, `7` `[0,4,7,10]`.
+- `notesInScale(root, scaleType)` → annotated note group (pitch class + degree).
+- `notesInChord(root, chordType)` → annotated note group.
+- Both **derived from formulas, not hardcoded per key** (see §4.1).
+
+**Fretboard math**
+- Tuning = ordered list of open-string pitches. Standard = `[E2,A2,D3,G3,B3,E4]`.
+- `pitchAt(string, fret)` → Pitch. Fret 0 = open string. (Just `openPitch + fret`.)
+- `positionsForNotes(noteSet, tuning, fretCount)` → all positions where those
+  notes fall — the step-2 mapper, reused by every feature.
+- Frets: render ~22 by default, configurable.
+
+### 4.1 Computed, not hardcoded
+
+Notes are **derived by logic**, not stored per key. The only things written down
+are the *definitions*, of which there are a handful:
+
+- **Scale/chord formulas** — `major = [0,2,4,5,7,9,11]`, `maj7 = [0,4,7,11]`, etc.
+  ~12 scales + ~12 chord types, written once.
+- **Open-string pitches** of a tuning — 6 values for standard.
+
+Everything else is modular arithmetic over pitch classes (mod 12):
+
+```
+notesInScale(root, formula) = formula.map(interval => (root + interval) % 12)
+pitchAt(string, fret)       = openPitch[string] + fret
+```
+
+So we never hardcode "A major = A B C# D E F# G#" — we compute it from the root
+`A` and the major formula. Same code gives every key for free.
+
+The one part that needs a touch more logic is **spelling** (when to call a note
+`C#` vs `Db`) — that follows key-signature rules. Pitch classes are pure math;
+choosing the display name is the only place with musical nuance.
+
+This layer is exercised by **Vitest** unit tests (Vite-native). Examples: open
+low E is `E2`; 5th fret of low E is `A2`; A-major scale contains `C#` not `Db`.
+
+## 5. The component layer (`src/components/`)
+
+- **`Fretboard`** — SVG. Horizontal layout: strings = horizontal lines, frets =
+  vertical lines, inlay markers at 3·5·7·9·12·15·17·19·21. Each note position is
+  a `<circle>` + label. Takes a set of "active" notes to highlight; dims the rest.
+  Click a position → fires a callback (later wired to audio).
+- **`ScalePicker`** — choose key + scale type. Writes to the URL.
+- **`ChordPicker`** — choose chord (post scale-highlighting).
+- Components receive computed note sets from `src/theory/` as props; they hold no
+  theory math themselves.
+
+## 6. The audio layer (`src/audio/`)
+
+```ts
+interface NotePlayer {
+  play(pitch: Pitch, durationMs?: number): void;
+}
+```
+
+- v1: `OscillatorPlayer` — one `AudioContext`, an `OscillatorNode` + gain
+  envelope per note. Lazily initialized on first user gesture (browser autoplay
+  policy).
+- Later: `SampledGuitarPlayer` implementing the same interface. No component changes.
+
+## 7. URL state
+
+- Query params encode selections, e.g. `?key=A&scale=minor` or `?key=E&chord=maj7`.
+- Small parse/serialize helpers (pure, testable) + a hook (`useUrlState` or similar)
+  that reads params and pushes updates via the History API.
+- Invalid/missing params fall back to sensible defaults.
+
+## 8. Milestones (build order)
+
+- **M0 — Setup.** Add Vitest. Create `src/theory/`, `src/components/`, `src/audio/`.
+  Clear out the Vite demo content in `App.tsx`.
+- **M1 — Theory core.** Pitch model, intervals, `notesInScale`, tuning,
+  `pitchAt(string, fret)`. Unit tests. *No UI.*
+- **M2 — Static fretboard.** `Fretboard` SVG rendering note names on every
+  position. The "fretboard that shows notes." *(First visible milestone.)*
+- **M3 — Scale highlighting.** `ScalePicker` + URL state → selected scale's notes
+  light up, rest dim. The core "aha." *(First real feature, end-to-end.)*
+- **M4 — Click-to-play.** Wire `OscillatorPlayer` to fret clicks.
+- **M5 — Chords.** `notesInChord` + `ChordPicker`, reuse the fretboard.
+- **M6 — Scale positions.** CAGED-style / position boxes (filter highlights to a
+  fret window).
+
+Post-v1: custom tunings, sampled guitar audio, more scale/chord types.
+
+## 9. Stack reference
+
+Vite 8 · React 19 · TypeScript 6 (strict) · Tailwind v4 (`@tailwindcss/vite`, no
+JS config) · ESLint flat config · Vitest (to be added).
+
+- `npm run dev` — dev server (5173)
+- `npm run build` — `tsc -b` typecheck + `vite build`
+- `npm run lint` — ESLint
+- `npm run preview` — preview prod build
