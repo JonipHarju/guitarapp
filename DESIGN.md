@@ -96,6 +96,21 @@ differently from the 3rd, 5th, etc.
   notes fall — the step-2 mapper, reused by every feature.
 - Frets: render ~22 by default, configurable.
 
+### 4.2 Scale positions (`theory/positions.ts`)
+
+Unlike scales/chords (pure pitch-class math), a scale *position* is a playing
+**convention** — a memorised, hand-sized shape — so it can't be fully derived.
+The reason is the **B string**: it's tuned a major 3rd above G, not a perfect
+4th, so every shape shifts up one fret on the top two strings. We therefore
+encode the 5 pentatonic box shapes as per-string `[lowFret, highFret]` offsets
+(with that shift baked in), the way scale formulas are hardcoded; the rest is
+computed — anchor the shape at the root's fret, map to positions, let root
+highlighting come from the annotated notes. Each box is **tiled across octaves**:
+every occurrence that fits entirely on the neck is included, so low keys get the
+octave-up copy and high keys don't (where it would run past the last fret). Major
+pentatonic reuses its relative minor's boxes (same five notes). Standard tuning only (the shift is
+tuning-specific). Full-scale systems (CAGED, 3NPS) are future work.
+
 ### 4.1 Computed, not hardcoded
 
 Notes are **derived by logic**, not stored per key. The only things written down
@@ -115,9 +130,21 @@ pitchAt(string, fret)       = openPitch[string] + fret
 So we never hardcode "A major = A B C# D E F# G#" — we compute it from the root
 `A` and the major formula. Same code gives every key for free.
 
-The one part that needs a touch more logic is **spelling** (when to call a note
-`C#` vs `Db`) — that follows key-signature rules. Pitch classes are pure math;
-choosing the display name is the only place with musical nuance.
+The one part that needs more logic is **spelling** (when to call a note `C#` vs
+`Db` vs `B𝄫`). We solve this by tagging each formula entry with its **diatonic
+degree** as well as its semitones: `[semitones, degree]`. The degree fixes the
+*letter* (a "third" is always some kind of E above C), and the semitones decide
+the *accidental*. This makes spelling interval-correct — e.g. C dim7 spells
+`C–E♭–G♭–B𝄫`, not `C–D#–F#–A` — and yields proper degree labels (`R`, `b3`,
+`b5`, `bb7`) for free.
+
+**Display vs. theory spelling.** The theory layer always keeps the literally
+correct spelling. For the UI (note cards, fretboard) we render via
+`displayName()`, which keeps ordinary spellings (`Eb`, `Gb`, `C#`) but collapses
+awkward double accidentals to their plain enharmonic — so `B𝄫` shows as `A` on
+the neck. The pitch class (and fret position) is identical either way; this is
+purely a friendlier label for players, with the degree label (`bb7`) still
+carrying the harmonic meaning.
 
 This layer is exercised by **Vitest** unit tests (Vite-native). Examples: open
 low E is `E2`; 5th fret of low E is `A2`; A-major scale contains `C#` not `Db`.
@@ -165,10 +192,39 @@ interface NotePlayer {
   light up, rest dim. The core "aha." *(First real feature, end-to-end.)*
 - **M4 — Click-to-play.** Wire `OscillatorPlayer` to fret clicks.
 - **M5 — Chords.** `notesInChord` + `ChordPicker`, reuse the fretboard.
-- **M6 — Scale positions.** CAGED-style / position boxes (filter highlights to a
-  fret window).
+- **M6 — Scale positions.** Pentatonic 5-box system done (`theory/positions.ts`);
+  CAGED / 3-notes-per-string for full scales still to come.
 
 Post-v1: custom tunings, sampled guitar audio, more scale/chord types.
+
+## 8a. North-star / vision (post-v1)
+
+The long-term goal: **comprehensively cover chords** — eventually every named
+chord quality across every root (triads, 6ths, 7ths, 9/11/13ths, sus, add,
+altered dominants, quartal, …), displayed on the fretboard. The architecture is
+built for this: a chord is just intervals from a root, and `positionsForNotes`
+maps *any* note set onto the neck regardless of where it came from, so growing
+the catalog never touches the rendering or fretboard code — it's one data table
+that expands.
+
+What "all chords" means and what it takes:
+
+- **Scope is finite.** The useful target is the standard chord dictionary
+  (hundreds of symbols), not brute enumeration. (For reference, there are only
+  `2^12` possible pitch-class sets total; almost none are musically named.)
+- **Degree system past the octave** — extend labels/spelling so 9/11/13 chords
+  render correctly. One-time tweak.
+- **Richer catalog entries** — each chord carries its symbol (`maj7#11`), full
+  name, aliases, and category (triad / seventh / extended / altered) to drive
+  display and search.
+- **Picker UI that scales** — categories + search/filter instead of a flat wall
+  of buttons.
+
+**The frontier feature — reverse lookup (notes → name).** Today we do *name →
+notes* (easy). The endgame centerpiece is the inverse: select a set of notes or
+fret positions and have the app identify the chord(s) — e.g. "that's a
+Cmaj7#11." A chord-recognition algorithm is the meaty piece that would make an
+"all chords" app feel magic.
 
 ## 9. Stack reference
 

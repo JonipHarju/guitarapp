@@ -20,7 +20,7 @@ export const STANDARD_TUNING: Tuning = {
   openStrings: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'].map(parseSpn),
 };
 
-export const DEFAULT_FRET_COUNT = 22;
+export const DEFAULT_FRET_COUNT = 24;
 
 /** The pitch sounding at a given string/fret. Fret 0 = open string. */
 export function pitchAt(tuning: Tuning, stringIndex: number, fret: number): Midi {

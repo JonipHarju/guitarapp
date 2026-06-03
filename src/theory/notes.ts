@@ -81,6 +81,55 @@ export function parseSpn(spn: string): Midi {
   return (octave + 1) * 12 + pc;
 }
 
+/** Letter names in order, indexed to match `DEGREE_NATURAL_PC`. */
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
+
+/**
+ * Semitones above the tonic for a perfect/major interval of each diatonic
+ * degree (index = degree, 1–7). Used to derive a degree's accidental label.
+ */
+const MAJOR_DEGREE_SEMITONES = [0, 0, 2, 4, 5, 7, 9, 11];
+
+/**
+ * A scale/chord interval: semitones above the root, paired with its diatonic
+ * degree (1 = unison/root, 2 = second, 3 = third, …). The degree picks the
+ * letter name; the semitones then decide the accidental. This is what lets us
+ * spell a C dim7 as C–E♭–G♭–B𝄫 instead of C–D#–F#–A.
+ */
+export type Interval = readonly [semitones: number, degree: number];
+
+function letterIndexOf(name: string): number {
+  const letter = name.trim().charAt(0).toUpperCase();
+  return LETTERS.indexOf(letter as (typeof LETTERS)[number]);
+}
+
+/** Render a signed accidental count as `#`/`b` repeats ("" for natural). */
+function accidentals(offset: number): string {
+  return offset > 0 ? '#'.repeat(offset) : 'b'.repeat(-offset);
+}
+
+/**
+ * Spell a note by its interval from the root: the degree fixes the letter,
+ * then the accidental is whatever makes the pitch class come out right.
+ */
+function spell(tonic: string, semitones: number, degree: number): { name: string; pitchClass: PitchClass } {
+  const pitchClass = mod12(parseNoteName(tonic) + semitones);
+  const letterIndex = (letterIndexOf(tonic) + (degree - 1)) % 7;
+  const letter = LETTERS[letterIndex];
+  let offset = mod12(pitchClass - LETTER_PITCH_CLASS[letter]);
+  if (offset > 6) offset -= 12; // prefer flats over 6+ sharps (e.g. 𝄫7)
+  return { name: letter + accidentals(offset), pitchClass };
+}
+
+/** Degree label like "R", "b3", "b5", "bb7", "#5". */
+function degreeLabel(semitones: number, degree: number): string {
+  if (semitones === 0 && degree === 1) return 'R';
+  let alteration = mod12(semitones) - MAJOR_DEGREE_SEMITONES[degree];
+  if (alteration > 6) alteration -= 12;
+  if (alteration < -6) alteration += 12;
+  return `${accidentals(alteration)}${degree}`;
+}
+
 /**
  * A note tagged with its role within a scale or chord. This is the "what
  * notes" output of the theory layer — instrument-agnostic. The fretboard
@@ -90,28 +139,43 @@ export function parseSpn(spn: string): Midi {
 export interface AnnotatedNote {
   /** Pitch class 0–11. */
   pitchClass: PitchClass;
-  /** Spelled display name, e.g. "C#". */
+  /** Interval-correct spelled name, e.g. "Eb", "Bbb". */
   name: string;
   /** Semitones above the root. */
   interval: number;
-  /** 1-based position within the formula. */
+  /** Diatonic degree 1–7. */
   degree: number;
-  /** Convenience flag for degree === 1. */
+  /** Degree label, e.g. "R", "b3", "bb7". */
+  label: string;
+  /** Convenience flag for the unison. */
   isRoot: boolean;
 }
 
-/** Build an annotated note group from a root and a semitone formula. */
-export function notesFromFormula(tonic: string, formula: readonly number[]): AnnotatedNote[] {
-  const root = parseNoteName(tonic);
-  const flats = preferFlats(tonic);
-  return formula.map((interval, i) => {
-    const pitchClass = mod12(root + interval);
+/**
+ * Friendly label for display (fretboard, note cards). Keeps the theory
+ * spelling for ordinary notes (`Eb`, `Gb`, `C#` read fine) but collapses
+ * awkward double accidentals to their plain enharmonic — so a C dim7's `Bbb`
+ * shows as `A`. The pitch class (and thus the fret position) is unchanged;
+ * this is purely a label choice. The degree label (`bb7`) still conveys the
+ * harmonic role.
+ */
+export function displayName(note: Pick<AnnotatedNote, 'name' | 'pitchClass'>): string {
+  if (note.name.includes('bb')) return NOTE_NAMES_FLAT[note.pitchClass];
+  if (note.name.includes('##')) return NOTE_NAMES_SHARP[note.pitchClass];
+  return note.name;
+}
+
+/** Build an annotated note group from a root and a list of intervals. */
+export function notesFromFormula(tonic: string, formula: readonly Interval[]): AnnotatedNote[] {
+  return formula.map(([semitones, degree]) => {
+    const { name, pitchClass } = spell(tonic, semitones, degree);
     return {
       pitchClass,
-      name: nameForPitchClass(pitchClass, flats),
-      interval,
-      degree: i + 1,
-      isRoot: i === 0,
+      name,
+      interval: semitones,
+      degree,
+      label: degreeLabel(semitones, degree),
+      isRoot: semitones === 0 && degree === 1,
     };
   });
 }

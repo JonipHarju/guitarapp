@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  displayName,
   midiToSpn,
   nameForPitchClass,
   notesFromFormula,
@@ -58,14 +59,35 @@ describe('spelling', () => {
 });
 
 describe('notesFromFormula', () => {
+  const MAJOR = [[0, 1], [2, 2], [4, 3], [5, 4], [7, 5], [9, 6], [11, 7]] as const;
+
   it('computes A major as A B C# D E F# G#', () => {
-    const names = notesFromFormula('A', [0, 2, 4, 5, 7, 9, 11]).map((n) => n.name);
+    const names = notesFromFormula('A', MAJOR).map((n) => n.name);
     expect(names).toEqual(['A', 'B', 'C#', 'D', 'E', 'F#', 'G#']);
   });
 
-  it('annotates degree, interval, and root', () => {
-    const notes = notesFromFormula('C', [0, 4, 7]);
-    expect(notes[0]).toMatchObject({ pitchClass: 0, degree: 1, interval: 0, isRoot: true });
-    expect(notes[2]).toMatchObject({ pitchClass: 7, degree: 3, interval: 7, isRoot: false });
+  it('annotates degree, interval, label, and root', () => {
+    const notes = notesFromFormula('C', [[0, 1], [4, 3], [7, 5]]);
+    expect(notes[0]).toMatchObject({ degree: 1, interval: 0, label: 'R', isRoot: true });
+    expect(notes[2]).toMatchObject({ pitchClass: 7, degree: 5, interval: 7, label: '5', isRoot: false });
+  });
+
+  it('spells by degree, not nearest accidental (C dim7 = C Eb Gb Bbb)', () => {
+    const dim7 = notesFromFormula('C', [[0, 1], [3, 3], [6, 5], [9, 7]]);
+    expect(dim7.map((n) => n.name)).toEqual(['C', 'Eb', 'Gb', 'Bbb']);
+    expect(dim7.map((n) => n.label)).toEqual(['R', 'b3', 'b5', 'bb7']);
+  });
+});
+
+describe('displayName', () => {
+  it('collapses double accidentals to the plain enharmonic', () => {
+    expect(displayName({ name: 'Bbb', pitchClass: 9 })).toBe('A');
+    expect(displayName({ name: 'F##', pitchClass: 7 })).toBe('G');
+  });
+
+  it('leaves ordinary spellings untouched', () => {
+    expect(displayName({ name: 'Eb', pitchClass: 3 })).toBe('Eb');
+    expect(displayName({ name: 'C#', pitchClass: 1 })).toBe('C#');
+    expect(displayName({ name: 'A', pitchClass: 9 })).toBe('A');
   });
 });

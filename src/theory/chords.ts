@@ -1,25 +1,29 @@
 // Chord definitions and lookup. Same pattern as scales: formulas once, notes
 // for every root computed.
 
-import type { AnnotatedNote } from './notes';
+import type { AnnotatedNote, Interval } from './notes';
 import { notesFromFormula } from './notes';
 
-/** Semitone offsets from the root. */
+/**
+ * [semitones, degree] per chord tone. The degree gives interval-correct
+ * spelling — e.g. dim7's 𝄫7 (degree 7, 9 semitones) spells C dim7 as
+ * C–E♭–G♭–B𝄫, and aug's #5 stays a sharped fifth.
+ */
 export const CHORD_FORMULAS = {
-  major: [0, 4, 7],
-  minor: [0, 3, 7],
-  diminished: [0, 3, 6],
-  augmented: [0, 4, 8],
-  sus2: [0, 2, 7],
-  sus4: [0, 5, 7],
-  major7: [0, 4, 7, 11],
-  minor7: [0, 3, 7, 10],
-  dominant7: [0, 4, 7, 10],
-  diminished7: [0, 3, 6, 9],
-  minor7b5: [0, 3, 6, 10],
-  major6: [0, 4, 7, 9],
-  minor6: [0, 3, 7, 9],
-} as const;
+  major: [[0, 1], [4, 3], [7, 5]],
+  minor: [[0, 1], [3, 3], [7, 5]],
+  diminished: [[0, 1], [3, 3], [6, 5]],
+  augmented: [[0, 1], [4, 3], [8, 5]],
+  sus2: [[0, 1], [2, 2], [7, 5]],
+  sus4: [[0, 1], [5, 4], [7, 5]],
+  major7: [[0, 1], [4, 3], [7, 5], [11, 7]],
+  minor7: [[0, 1], [3, 3], [7, 5], [10, 7]],
+  dominant7: [[0, 1], [4, 3], [7, 5], [10, 7]],
+  diminished7: [[0, 1], [3, 3], [6, 5], [9, 7]],
+  minor7b5: [[0, 1], [3, 3], [6, 5], [10, 7]],
+  major6: [[0, 1], [4, 3], [7, 5], [9, 6]],
+  minor6: [[0, 1], [3, 3], [7, 5], [9, 6]],
+} as const satisfies Record<string, readonly Interval[]>;
 
 export type ChordType = keyof typeof CHORD_FORMULAS;
 
