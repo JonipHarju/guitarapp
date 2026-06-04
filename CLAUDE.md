@@ -46,7 +46,7 @@ Current layout (the dependency rule below is enforced by discipline, not tooling
   - `positions.ts` — box shapes + `scalePositions` / `hasPositions` (all scales; adapts per-string to any tuning — see the Music-theory model section).
   - `voicings.ts` — `chordVoicings` (computed chord shapes: windowed search + playability filter + curation — see the Music-theory model section).
   - `index.ts` — barrel export.
-- `src/components/` — React/SVG presentation over the theory layer. `Fretboard.tsx` renders a `MappedPosition[]` it's handed (+ optional `mutedStrings` for chord-diagram `×` markers); it owns no theory math.
+- `src/components/` — React/SVG presentation over the theory layer. `Fretboard.tsx` renders a `MappedPosition[]` it's handed (+ optional `mutedStrings` for `×` markers and `barres` for finger-bars — chord-diagram extras for a single voicing); it owns no theory math.
 - `src/App.tsx` — wires pickers (root / scale / chord / position / voicing) to theory functions and feeds the results to `Fretboard`. Holds the chord-voicing UI state (Common/All mode, inversions toggle, voicing index) and resets the voicing index whenever the count can change (root/chord/kind/tuning/mode/inversions).
 - `src/audio/` — not created yet (Web Audio wrappers will go here, behind a swappable `NotePlayer` interface).
 

@@ -199,7 +199,9 @@ unplayable or redundant. **Two layers tame it:**
    note there to one finger (but only when no open string lies under it, since a
    barre would fret it). Shapes needing more than `maxFingers` (default 4) are
    dropped — that removes the 5-and-6-independent-finger monstrosities. Each
-   voicing carries `fingers` and `barre`. The model is deliberately a touch
+   voicing carries `fingers` and `barre` (the barre is a `{ fret, fromString,
+   toString }` span — the strings the index finger lies across — or `null`,
+   which the `Fretboard` draws as a bar). The model is deliberately a touch
    *conservative* (it never under-counts), so a shape it calls playable really
    is; the cost is that a few genuinely-playable stretchy grips get excluded.
 
@@ -229,8 +231,9 @@ notes on the lowest strings.
 - **`Fretboard`** — SVG. Horizontal layout: strings = horizontal lines, frets =
   vertical lines, inlay markers at 3·5·7·9·12·15·17·19·21. Each note position is
   a `<circle>` + label. Takes a `MappedPosition[]` to highlight; optional
-  `mutedStrings` draws an `×` at the nut (chord-diagram feel for a single
-  voicing). Click a position → fires a callback (later wired to audio).
+  `mutedStrings` draws an `×` at the nut and `barres` draws finger-bars under the
+  dots (chord-diagram feel for a single voicing). Click a position → fires a
+  callback (later wired to audio).
 - **`ScalePicker`** — choose key + scale type. Writes to the URL.
 - **`ChordPicker`** — choose chord (post scale-highlighting).
 - Components receive computed note sets from `src/theory/` as props; they hold no
