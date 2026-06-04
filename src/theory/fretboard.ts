@@ -20,6 +20,18 @@ export const STANDARD_TUNING: Tuning = {
   openStrings: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'].map(parseSpn),
 };
 
+/**
+ * Standard tuning for a given string count: 6-string EADGBE, with the
+ * conventional low strings (B1, then F#1) added below for 7/8-string. The top 6
+ * stay standard, so the hardcoded position boxes keep working.
+ */
+export function standardTuning(stringCount: number): Tuning {
+  const base = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'];
+  const lowAdditions = ['B1', 'F#1']; // 7th string, then 8th
+  const low = lowAdditions.slice(0, Math.max(0, stringCount - base.length)).reverse();
+  return { name: 'Standard', openStrings: [...low, ...base].map(parseSpn) };
+}
+
 export const DEFAULT_FRET_COUNT = 24;
 
 /** The pitch sounding at a given string/fret. Fret 0 = open string. */

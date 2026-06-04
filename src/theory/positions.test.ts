@@ -1,6 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { hasPositions, scalePositions } from './positions';
 import { notesInScale } from './scales';
+import { parseSpn } from './notes';
+import type { Tuning } from './fretboard';
+
+const SEVEN_STRING: Tuning = {
+  name: '7-string',
+  openStrings: ['B1', 'E2', 'A2', 'D3', 'G3', 'B3', 'E4'].map(parseSpn),
+};
+const DROP_D: Tuning = {
+  name: 'Drop D',
+  openStrings: ['D2', 'A2', 'D3', 'G3', 'B3', 'E4'].map(parseSpn),
+};
+const DROPPED_HIGH_E: Tuning = {
+  name: 'high E -> D',
+  openStrings: ['E2', 'A2', 'D3', 'G3', 'B3', 'D4'].map(parseSpn),
+};
+const ALL_C1: Tuning = {
+  name: 'all C1',
+  openStrings: Array.from({ length: 6 }, () => parseSpn('C1')),
+};
+
+const fretsOn = (box: { positions: { stringIndex: number; fret: number }[] }, s: number) =>
+  box.positions.filter((p) => p.stringIndex === s).map((p) => p.fret).sort((a, b) => a - b);
 
 const fretsOnString = (box: { positions: { stringIndex: number; fret: number }[] }, s: number) =>
   box.positions.filter((p) => p.stringIndex === s).map((p) => p.fret).sort((a, b) => a - b);
@@ -122,5 +144,73 @@ describe('scalePositions — altered minor', () => {
     expect(allPcs.has(8)).toBe(true); // G#
     expect(allPcs.has(5)).toBe(false); // F gone
     expect(allPcs.has(7)).toBe(false); // G gone
+  });
+});
+
+describe('scalePositions — custom tunings', () => {
+  it('keeps the familiar boxes on a standard 7-string, extended onto the low B', () => {
+    const boxes = scalePositions('A', 'minorPentatonic', SEVEN_STRING);
+    expect(boxes).toHaveLength(5); // real boxes, not the general generator's per-degree windows
+
+    const scalePcs = new Set(notesInScale('A', 'minorPentatonic').map((n) => n.pitchClass));
+    const usedStrings = new Set<number>();
+    for (const box of boxes) {
+      for (const p of box.positions) {
+        expect(scalePcs.has(p.pitchClass)).toBe(true);
+        expect(p.fret).toBeGreaterThanOrEqual(0);
+        expect(p.fret).toBeLessThanOrEqual(24);
+        usedStrings.add(p.stringIndex);
+      }
+    }
+
+    // The standard low E is string index 1 here; box 1 still shows the classic
+    // 5th-fret shape there, unchanged from a 6-string.
+    const lowE = boxes[0].positions.filter((p) => p.stringIndex === 1).map((p) => p.fret).sort((a, b) => a - b);
+    expect(lowE.slice(0, 2)).toEqual([5, 8]);
+    // ...and the box now extends onto the added low B (string 0).
+    expect(usedStrings.has(0)).toBe(true);
+  });
+
+  it('keeps the standard strings and adapts only the retuned one (drop D)', () => {
+    const boxes = scalePositions('A', 'minorPentatonic', DROP_D);
+    expect(boxes).toHaveLength(5);
+
+    const std = scalePositions('A', 'minorPentatonic'); // standard tuning
+    // Strings 1-5 are still standard, so their notes are unchanged from standard.
+    for (let b = 0; b < 5; b++) {
+      for (let s = 1; s <= 5; s++) {
+        expect(fretsOn(boxes[b], s)).toEqual(fretsOn(std[b], s));
+      }
+    }
+    // The retuned low string (0, now D) adapts but stays in scale.
+    const scalePcs = new Set(notesInScale('A', 'minorPentatonic').map((n) => n.pitchClass));
+    for (const box of boxes) {
+      expect(box.positions.every((p) => scalePcs.has(p.pitchClass))).toBe(true);
+    }
+  });
+
+  it('does not reshuffle positions when only the high E is dropped a tone', () => {
+    const dropped = scalePositions('A', 'minorPentatonic', DROPPED_HIGH_E);
+    const std = scalePositions('A', 'minorPentatonic');
+    expect(dropped).toHaveLength(5);
+    // Box 1 low E is still the classic 5th-fret shape; only string 5 changes.
+    expect(fretsOn(dropped[0], 0).slice(0, 2)).toEqual([5, 8]);
+    for (let s = 0; s <= 4; s++) {
+      expect(fretsOn(dropped[0], s)).toEqual(fretsOn(std[0], s));
+    }
+  });
+
+  it('does not crash or go out of scale for a degenerate tuning (all C1)', () => {
+    const boxes = scalePositions('A', 'harmonicMinor', ALL_C1);
+    expect(boxes).toHaveLength(5);
+    const scalePcs = new Set(notesInScale('A', 'harmonicMinor').map((n) => n.pitchClass));
+    for (const box of boxes) {
+      expect(box.positions.every((p) => scalePcs.has(p.pitchClass))).toBe(true);
+    }
+  });
+
+  it('still uses the hardcoded boxes for standard tuning (A minor pent box 1 = 5,8)', () => {
+    const [box1] = scalePositions('A', 'minorPentatonic');
+    expect(fretsOn(box1, 0).slice(0, 2)).toEqual([5, 8]);
   });
 });

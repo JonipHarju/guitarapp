@@ -1,19 +1,23 @@
-// Scale positions — the "box" system, for both pentatonic and diatonic scales.
+// Scale positions — the "box" system, adapting to any tuning.
 //
-// Unlike scales/chords (pure pitch-class math), a position is a *playing
-// convention*: a hand-sized, memorised shape. We can't fully derive the shapes
-// because of the B string — it's tuned a major 3rd above G, not a 4th, so every
-// shape shifts up one fret on the top two strings.
+// Unlike scales/chords (pure pitch-class math), a scale position is a playing
+// convention — a memorised, hand-sized shape — so it can't be fully derived.
+// The reason is the B string: tuned a major 3rd above G (not a 4th), so shapes
+// shift up one fret on the top two strings. The 5 pentatonic box shapes are
+// therefore encoded as per-string `[lowFret, highFret]` spans (with that shift
+// baked in), the way scale formulas are hardcoded.
 //
-// The key trick: a major-scale CAGED box occupies the same fret region as the
-// matching major-pentatonic box, just with the 4th and 7th filled in. So we
-// encode only the 5 pentatonic box shapes (with the B-string shift baked in),
-// and for each box's per-string fret span we include every note of the selected
-// scale that lands there. Pentatonic scales then yield 2 notes per string;
-// diatonic scales yield 2-3. The modes share the major-scale shapes (anchored on
-// their parent major key), like major pentatonic reuses its relative minor.
+// Adapting to any tuning: we align the standard 6-string template to the top 6
+// strings (extra strings are added below for 7/8-string). A string still at its
+// standard pitch gets the exact box shape; a retuned or extra string has the
+// box's fret window filled with whatever scale notes land there. So standard
+// tunings keep the familiar shapes, and custom tunings adapt one string at a
+// time — dropping the high E only changes that string, not the whole layout.
 //
-// Standard tuning only (the B-string shift is tuning-specific).
+// Box content per string: 2 notes for pentatonic, 2-3 for diatonic (the major
+// scale's CAGED box is its major-pentatonic box with the 4th/7th filled in).
+// Blues = minor pentatonic + ♭5; harmonic/melodic minor = natural minor with
+// raised degrees (handled by alteredMinorPositions).
 
 import type { AnnotatedNote } from './notes';
 import { midiToPitchClass, parseNoteName } from './notes';
@@ -65,8 +69,7 @@ const ANCHOR_OFFSET: Partial<Record<ScaleType, number>> = {
  * Scales built from natural minor by raising one or more degrees a semitone.
  * Values are the offsets (from the root) of the natural-minor degrees to nudge
  * up a fret: harmonic minor raises the b7 to the leading tone; melodic minor
- * raises the b6 and b7. We take the (tested) natural-minor boxes and shift those
- * notes — exactly how you adapt the minor shape on the neck.
+ * raises the b6 and b7.
  */
 const RAISED_FROM_NATURAL_MINOR: Partial<Record<ScaleType, number[]>> = {
   harmonicMinor: [10], // b7 -> 7
@@ -83,8 +86,8 @@ function mod12(n: number): number {
 
 /**
  * The 5 position boxes for a key, as ready-to-render positions, tiled across
- * every octave that fits entirely on the neck. Returns `[]` for scales without
- * a box system (see `hasPositions`).
+ * every octave that fits entirely on the neck. Adapts to any tuning (see file
+ * header). Returns `[]` for scales without a box system (see `hasPositions`).
  */
 export function scalePositions(
   root: string,
@@ -101,9 +104,22 @@ export function scalePositions(
   const notesByPitchClass = new Map<number, AnnotatedNote>();
   for (const note of notesInScale(root, scale)) notesByPitchClass.set(note.pitchClass, note);
 
+  // Align the standard template to the top 6 strings (extras are added below).
+  // A string at its standard pitch → exact box shape (returns its shape row);
+  // otherwise → null, and its span gets filled instead.
+  const template = STANDARD_TUNING.openStrings;
+  const stringCount = tuning.openStrings.length;
+  const lowStrings = Math.max(0, stringCount - template.length);
+  const shapeRow = (s: number): number | null => {
+    const j = s - lowStrings;
+    return j >= 0 && j < template.length && tuning.openStrings[s] === template[j] ? j : null;
+  };
+
   const rootPc = parseNoteName(root);
   const anchorPc = mod12(rootPc - anchorOffset);
-  const anchorFret = mod12(anchorPc - midiToPitchClass(tuning.openStrings[0]));
+  // Anchored to the standard low E, so the box positions stay put regardless of
+  // how individual strings are retuned.
+  const anchorFret = mod12(anchorPc - midiToPitchClass(template[0]));
 
   return MINOR_PENTATONIC_BOXES.map((shape, boxIndex) => {
     const allOffsets = shape.flat();
@@ -116,16 +132,25 @@ export function scalePositions(
     for (let k = -2; k <= 3; k++) {
       const base = anchorFret + 12 * k;
       if (base + minOffset < 0 || base + maxOffset > fretCount) continue;
-      shape.forEach(([lowOffset, highOffset], stringIndex) => {
-        // Fill the span with whichever scale notes land there: 2 for pentatonic,
-        // 2-3 for diatonic.
-        for (let fret = base + lowOffset; fret <= base + highOffset; fret++) {
-          const midi = pitchAt(tuning, stringIndex, fret);
-          const pitchClass = midiToPitchClass(midi);
-          const note = notesByPitchClass.get(pitchClass);
-          if (note) positions.push({ stringIndex, fret, midi, pitchClass, note });
+
+      const addNote = (stringIndex: number, fret: number) => {
+        const midi = pitchAt(tuning, stringIndex, fret);
+        const pitchClass = midiToPitchClass(midi);
+        const note = notesByPitchClass.get(pitchClass);
+        if (note) positions.push({ stringIndex, fret, midi, pitchClass, note });
+      };
+
+      for (let s = 0; s < stringCount; s++) {
+        const row = shapeRow(s);
+        if (row !== null) {
+          // Standard string: the exact box shape (2 notes pentatonic, 2-3 diatonic).
+          const [lowOffset, highOffset] = shape[row];
+          for (let fret = base + lowOffset; fret <= base + highOffset; fret++) addNote(s, fret);
+        } else {
+          // Retuned or extra string: fill the box's fret window with what lands there.
+          for (let fret = base + minOffset; fret <= base + maxOffset; fret++) addNote(s, fret);
         }
-      });
+      }
     }
     return { index: boxIndex + 1, name: `Position ${boxIndex + 1}`, positions };
   });

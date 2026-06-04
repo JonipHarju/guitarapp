@@ -35,7 +35,7 @@ the theory unit-testable headless and the UI swappable.
 | **Build order** | Fretboard that can display notes **first**, then scale highlighting on top. | The fretboard is the surface every feature renders onto. Later features = "compute a note set → hand it to the fretboard," not rewrites. |
 | **Rendering** | SVG, not Canvas. | Each note is a real DOM node → easy click-to-play and accessibility. Perf is a non-issue at this scale. |
 | **Styling** | Tailwind utilities only; `@theme`/`@layer` in `index.css` if needed. | Per project conventions. |
-| **Tuning** | Standard EADGBE only for v1. | Custom tunings (drop D, DADGAD) are post-v1, but the model is built to allow them. |
+| **Tuning** | Custom tunings + extended range (6/7/8-string) supported. | `Tuning` is just `openStrings: Midi[]`; the core was tuning-agnostic, so only positions needed work (per-string graceful degradation — see §4.2). |
 
 ## 4. The theory layer (`src/theory/`)
 
@@ -116,8 +116,24 @@ neck). Two scales don't share that skeleton and are derived differently:
 **blues** = minor pentatonic + ♭5, so it reuses the minor-pentatonic anchor and
 the fill picks up the blue note; **harmonic/melodic minor** = natural minor with
 raised degrees, so we take the natural-minor boxes and nudge the ♭7 (and ♭6 for
-melodic) up a fret. So `hasPositions` now covers all scales. Standard tuning
-only; 3-notes-per-string is future work.
+melodic) up a fret. So `hasPositions` covers all scales.
+
+**Any tuning (graceful degradation).** Positions adapt per string rather than
+all-or-nothing. We align the standard 6-string template to the **top 6 strings**
+(extras are added below for 7/8-string) and anchor the boxes to the standard low
+E, so positions stay put regardless of retuning. Then, per string: if it's at
+its **standard pitch**, it gets the exact box shape; if it's **retuned or
+extra**, the box's fret window is filled with whatever scale notes land there.
+So:
+- Standard tuning → all familiar shapes (unchanged).
+- Standard 7/8-string → shapes on the top 6, extra low strings filled.
+- Drop the low E (or *high* E) a tone → only that one string adapts; the other
+  five keep their exact shapes and the box numbering doesn't move.
+- Fully degenerate (all strings same) → every string fills; harmless, no crash.
+
+This unified builder replaced the earlier "standard boxes OR a separate general
+generator" split — one path, no jarring jump when you nudge a single string.
+3-notes-per-string is future work.
 
 ### 4.1 Computed, not hardcoded
 
@@ -205,7 +221,7 @@ interface NotePlayer {
   (pentatonic + blue note), and harmonic/melodic minor (natural-minor boxes with
   raised degrees). 3-notes-per-string still to come.
 
-Post-v1: custom tunings, sampled guitar audio, more scale/chord types.
+Post-v1: sampled guitar audio, more scale/chord types.
 
 ## 8a. North-star / vision (post-v1)
 
