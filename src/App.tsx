@@ -82,12 +82,13 @@ function App() {
     selectedBox?.positions ??
     selectedVoicing?.positions ??
     positionsForNotes(notes, tuning, DEFAULT_FRET_COUNT);
-  // Mark the unused strings (×) only when a single voicing shape is shown.
+  // Mark the unused strings (×) and draw the barre only for a single voicing.
   const mutedStrings = selectedVoicing
     ? Array.from({ length: stringCount }, (_, s) => s).filter(
         (s) => !selectedVoicing.positions.some((p) => p.stringIndex === s),
       )
     : [];
+  const barres = selectedVoicing?.barre ? [selectedVoicing.barre] : [];
 
   // Mode/inversion changes shift the voicing count, so reset the selection.
   const selectVoicingMode = (mode: 'common' | 'all') => {
@@ -338,7 +339,12 @@ function App() {
           )}
 
           <div className="mt-3 overflow-x-auto">
-            <Fretboard positions={fretPositions} tuning={tuning} mutedStrings={mutedStrings} />
+            <Fretboard
+              positions={fretPositions}
+              tuning={tuning}
+              mutedStrings={mutedStrings}
+              barres={barres}
+            />
           </div>
         </section>
       </div>

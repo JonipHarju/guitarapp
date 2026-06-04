@@ -34,6 +34,15 @@ import { notesInChord, type ChordType } from './chords';
 /** Widest reach a single voicing may span, in frets. 3 ⇒ a 4-fret hand window. */
 export const MAX_FRET_SPAN = 3;
 
+/** An index-finger barre: one finger laid across a string range at one fret. */
+export interface Barre {
+  fret: number;
+  /** Lowest string the barre covers (inclusive). */
+  fromString: number;
+  /** Highest string the barre covers (inclusive). */
+  toString: number;
+}
+
 export interface ChordVoicing {
   /** One position per played string, ordered low → high (contiguous strings). */
   positions: MappedPosition[];
@@ -43,8 +52,8 @@ export interface ChordVoicing {
   inversion: number;
   /** Fingers the shape needs (an index barre at the lowest fret counts as one). */
   fingers: number;
-  /** Whether the shape relies on an index barre. */
-  barre: boolean;
+  /** The index barre the shape relies on, or `null` if it needs none. */
+  barre: Barre | null;
 }
 
 export interface VoicingOptions {
@@ -87,15 +96,17 @@ const groupKey = (v: ChordVoicing) => {
  * it). Deliberately a touch conservative — it never under-counts, so a shape it
  * calls playable really is.
  */
-function fingering(positions: MappedPosition[]): { fingers: number; barre: boolean } {
+function fingering(positions: MappedPosition[]): { fingers: number; barre: Barre | null } {
   const fretted = positions.filter((p) => p.fret >= 1);
-  if (fretted.length === 0) return { fingers: 0, barre: false };
+  if (fretted.length === 0) return { fingers: 0, barre: null };
   const hasOpen = positions.some((p) => p.fret === 0);
   const minFret = Math.min(...fretted.map((p) => p.fret));
-  const atMin = fretted.filter((p) => p.fret === minFret).length;
-  const barre = !hasOpen && atMin >= 2;
-  const fingers = barre ? fretted.length - (atMin - 1) : fretted.length;
-  return { fingers, barre };
+  const atMin = fretted.filter((p) => p.fret === minFret);
+  if (hasOpen || atMin.length < 2) return { fingers: fretted.length, barre: null };
+  // The index finger lies under every string between the outermost notes here.
+  const strings = atMin.map((p) => p.stringIndex);
+  const barre: Barre = { fret: minFret, fromString: Math.min(...strings), toString: Math.max(...strings) };
+  return { fingers: fretted.length - (atMin.length - 1), barre };
 }
 
 /**

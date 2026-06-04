@@ -77,14 +77,20 @@ describe('chordVoicings — playability', () => {
   it('counts an open chord as cheap and a full barre as four fingers', () => {
     const openE = chordVoicings('E', 'major').find((v) => shape(v) === '0:0,1:2,2:2,3:1,4:0,5:0');
     expect(openE?.fingers).toBe(3);
-    expect(openE?.barre).toBe(false);
+    expect(openE?.barre).toBeNull();
 
-    // F major barre (133211): index barre at fret 1 + 3 fingers = 4.
+    // F major barre (133211): index barre at fret 1 spanning all 6 strings + 3 fingers = 4.
     const fBarre = chordVoicings('F', 'major', undefined, undefined, { common: false }).find(
       (v) => shape(v) === '0:1,1:3,2:3,3:2,4:1,5:1',
     );
     expect(fBarre?.fingers).toBe(4);
-    expect(fBarre?.barre).toBe(true);
+    expect(fBarre?.barre).toEqual({ fret: 1, fromString: 0, toString: 5 });
+  });
+
+  it('spans the barre between the outermost notes on the barred fret', () => {
+    // A-shape C barre (x35553): index barre at fret 3, strings 1 and 5 → covers 1–5.
+    const cBarre = chordVoicings('C', 'major').find((v) => shape(v) === '1:3,2:5,3:5,4:5,5:3');
+    expect(cBarre?.barre).toEqual({ fret: 3, fromString: 1, toString: 5 });
   });
 });
 

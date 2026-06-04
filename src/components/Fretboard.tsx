@@ -1,4 +1,5 @@
 import { STANDARD_TUNING, type MappedPosition, type Tuning } from '../theory/fretboard';
+import type { Barre } from '../theory/voicings';
 import { displayName } from '../theory/notes';
 
 interface FretboardProps {
@@ -8,6 +9,8 @@ interface FretboardProps {
   fretCount?: number;
   /** String indices to mark muted (×) at the nut — for chord-voicing diagrams. */
   mutedStrings?: number[];
+  /** Index barres to draw under the note marks — for chord-voicing diagrams. */
+  barres?: Barre[];
 }
 
 // Geometry (SVG user units). The board is drawn at a fixed natural size and
@@ -35,6 +38,7 @@ export function Fretboard({
   tuning = STANDARD_TUNING,
   fretCount = 24,
   mutedStrings = [],
+  barres = [],
 }: FretboardProps) {
   const stringCount = tuning.openStrings.length;
 
@@ -140,6 +144,24 @@ export function Fretboard({
         </text>
       ))}
 
+      {/* Barres (a finger laid across strings at one fret), under the note marks */}
+      {barres.map((barre) => {
+        const rowA = rowOf(barre.fromString);
+        const rowB = rowOf(barre.toString);
+        return (
+          <line
+            key={`barre-${barre.fret}-${barre.fromString}`}
+            x1={noteX(barre.fret)}
+            x2={noteX(barre.fret)}
+            y1={rowY(Math.min(rowA, rowB))}
+            y2={rowY(Math.max(rowA, rowB))}
+            strokeWidth={NOTE_RADIUS * 1.9}
+            strokeLinecap="round"
+            className="stroke-neutral-100/30"
+          />
+        );
+      })}
+
       {/* Muted-string markers (chord diagrams), left of the nut */}
       {mutedStrings.map((stringIndex) => (
         <text
@@ -148,7 +170,7 @@ export function Fretboard({
           y={rowY(rowOf(stringIndex))}
           textAnchor="middle"
           dominantBaseline="central"
-          className="fill-neutral-600 text-[13px] font-semibold"
+          className="fill-neutral-400 text-[15px] font-bold"
         >
           ×
         </text>
