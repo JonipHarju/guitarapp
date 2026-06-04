@@ -6,6 +6,8 @@ interface FretboardProps {
   positions?: MappedPosition[];
   tuning?: Tuning;
   fretCount?: number;
+  /** String indices to mark muted (×) at the nut — for chord-voicing diagrams. */
+  mutedStrings?: number[];
 }
 
 // Geometry (SVG user units). The board is drawn at a fixed natural size and
@@ -28,7 +30,12 @@ const NUMBERED_FRETS = [...SINGLE_DOT_FRETS, ...DOUBLE_DOT_FRETS];
  * SVG fretboard: nut on the left, frets running left→right, low E on the bottom
  * (tab orientation). Pass `notes` to highlight a scale/chord across the neck.
  */
-export function Fretboard({ positions = [], tuning = STANDARD_TUNING, fretCount = 24 }: FretboardProps) {
+export function Fretboard({
+  positions = [],
+  tuning = STANDARD_TUNING,
+  fretCount = 24,
+  mutedStrings = [],
+}: FretboardProps) {
   const stringCount = tuning.openStrings.length;
 
   const nutX = PAD_X + OPEN_COL_WIDTH;
@@ -130,6 +137,20 @@ export function Fretboard({ positions = [], tuning = STANDARD_TUNING, fretCount 
           className="fill-neutral-500 text-[11px]"
         >
           {f}
+        </text>
+      ))}
+
+      {/* Muted-string markers (chord diagrams), left of the nut */}
+      {mutedStrings.map((stringIndex) => (
+        <text
+          key={`mute-${stringIndex}`}
+          x={PAD_X + OPEN_COL_WIDTH / 2}
+          y={rowY(rowOf(stringIndex))}
+          textAnchor="middle"
+          dominantBaseline="central"
+          className="fill-neutral-600 text-[13px] font-semibold"
+        >
+          ×
         </text>
       ))}
 

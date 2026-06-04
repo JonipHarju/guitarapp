@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Interactive web app to help guitar players find scales and chords on the fretboard. Pick a root + scale/chord, see the notes light up across the neck, isolate pentatonic position boxes. Intended to be deployed as a public site eventually.
+Interactive web app to help guitar players find scales and chords on the fretboard. Pick a root + scale/chord, see the notes light up across the neck, isolate pentatonic position boxes, or step through the playable chord-shape voicings. Intended to be deployed as a public site eventually.
 
 See `DESIGN.md` for the full design doc — architecture rationale, key decisions, milestones, and the long-term north-star (comprehensive chord catalog + notes→name recognition). Keep it updated as decisions change.
 
@@ -30,7 +30,7 @@ The theory layer (`src/theory/`) is unit-tested; tests live alongside the code a
 
 - ✅ Scales on the fretboard — pick a key + scale type, highlight matching notes across all 6 strings
 - ✅ Scale positions — 5-box system, tiled across octaves, for all scales (pentatonics, major modes, blues, harmonic/melodic minor); 3-notes-per-string still to do
-- ◻️ Chord shapes / fingerings — theory exists (`notesInChord`) and chords light up the neck, but no dedicated chord-shape UI yet
+- ✅ Chord shapes / fingerings — computed voicings (`theory/voicings.ts`): windowed search + playability filter + "common" curation, with All/inversions toggles and a voicing stepper. Chords also still light up the whole neck ("All notes").
 - ◻️ Click a fret position to play the note (Web Audio) — not started
 - ◻️ Shareable URL state (`?key=A&scale=minor`) — planned, not started
 - ✅ Tunings — 6/7/8 strings with a per-string custom tuning editor (+ reset to standard); the theory is fully tuning-agnostic.
@@ -44,9 +44,10 @@ Current layout (the dependency rule below is enforced by discipline, not tooling
   - `scales.ts` / `chords.ts` — formulas + `notesInScale` / `notesInChord`, returning annotated note groups.
   - `fretboard.ts` — `Tuning`, `STANDARD_TUNING`, `pitchAt`, and `positionsForNotes` (maps a note group onto neck positions).
   - `positions.ts` — box shapes + `scalePositions` / `hasPositions` (all scales; adapts per-string to any tuning — see the Music-theory model section).
+  - `voicings.ts` — `chordVoicings` (computed chord shapes: windowed search + playability filter + curation — see the Music-theory model section).
   - `index.ts` — barrel export.
-- `src/components/` — React/SVG presentation over the theory layer. `Fretboard.tsx` renders a `MappedPosition[]` it's handed; it owns no theory math.
-- `src/App.tsx` — wires pickers (root / scale / chord / position) to theory functions and feeds the results to `Fretboard`.
+- `src/components/` — React/SVG presentation over the theory layer. `Fretboard.tsx` renders a `MappedPosition[]` it's handed (+ optional `mutedStrings` for chord-diagram `×` markers); it owns no theory math.
+- `src/App.tsx` — wires pickers (root / scale / chord / position / voicing) to theory functions and feeds the results to `Fretboard`. Holds the chord-voicing UI state (Common/All mode, inversions toggle, voicing index) and resets the voicing index whenever the count can change (root/chord/kind/tuning/mode/inversions).
 - `src/audio/` — not created yet (Web Audio wrappers will go here, behind a swappable `NotePlayer` interface).
 
 The discipline is: **music-theory math must not import from React, and components must not own theory state.** Components consume `src/theory/` functions and pass results to JSX. This keeps the theory unit-testable and the UI swappable.
@@ -61,6 +62,7 @@ These are the non-obvious decisions behind the theory layer — read before chan
 - **Display vs. theory spelling.** The theory layer always keeps the literally correct spelling; the UI renders via `displayName()`, which collapses awkward double accidentals to their plain enharmonic (`B𝄫` → `A`) while leaving normal spellings alone. Pitch class (= fret position) is never affected by spelling.
 - **Positions are convention, not pure math.** The pentatonic boxes can't be fully derived because the **B string** is tuned a major 3rd above G (not a 4th), shifting shapes up one fret on the top strings. So the 5 shapes are encoded as per-string fret offsets; boxes are then tiled across every octave that fits on the neck. **Positions adapt to any tuning per string (graceful degradation).** `scalePositions` aligns the standard template to the top 6 strings (extras added below) and anchors boxes to the standard low E. Each string: if it's at standard pitch → exact box shape; if retuned/extra → the box's fret window is filled with whatever scale notes land there. So standard tuning keeps all shapes, a standard 7/8-string keeps them on the top 6 (extra low strings filled), and retuning one string (drop D, dropping the high E) adapts only that string without reshuffling the rest. Degenerate tunings just fill every string (harmless). This is one unified path — there's no separate generator for custom tunings.
   - **Caveat — harmonic/melodic minor fingerings are heuristic.** Those two aren't from vetted shapes: `alteredMinorPositions` takes the natural-minor boxes and nudges the raised degree(s) up a fret (♭7→7, and ♭6→6 for melodic). The **notes are provably correct** (tests enforce in-scale membership), but the resulting *fingering* can be stretchy/unconventional — e.g. harmonic minor's augmented 2nd shows up as a 3-fret reach on one string (F→G#), widening the box a fret. It's an ergonomics nuance, not wrong notes. Major modes + pentatonics + blues use trusted shapes; only these two are derived this way. If conventional fingerings matter later, encode dedicated shapes for them.
+- **Chord voicings are computed, not hardcoded** (unlike positions — no CAGED tables). `chordVoicings` slides a hand-sized fret window (`MAX_FRET_SPAN`) across the neck and, on each contiguous string run, takes every chord-tone combo that fits and sounds all the tones. Two filters tame the ~100s of raw shapes: (1) **playability** — a finger model (open strings free; an index barre at the lowest fret = one finger, but only with no open string under it) drops anything over `maxFingers` (4); the model is intentionally *conservative* (never under-counts). (2) **curation** ("common" mode, default) keeps the best shape per **(bass string, bass fret, open-vs-closed)** group — that open/closed split is why open C and the 3rd-fret barre both survive despite sharing a bass note. Inversions are tagged and **off by default**. Open strings only appear near the nut (they only fit a window when `base == 0`). Caveat: "common" still surfaces some 3-string fragments; tighten by requiring ≥4 strings if it matters.
 
 ## Conventions worth knowing
 

@@ -4,10 +4,12 @@ import { SCALE_TYPES, notesInScale, type ScaleType } from './theory/scales';
 import { CHORD_TYPES, notesInChord, type ChordType } from './theory/chords';
 import { DEFAULT_FRET_COUNT, positionsForNotes, standardTuning } from './theory/fretboard';
 import { hasPositions, scalePositions } from './theory/positions';
+import { chordVoicings } from './theory/voicings';
 import { Fretboard } from './components/Fretboard';
 
 const ROOTS = [...NOTE_NAMES_SHARP];
 const STRING_COUNTS = [6, 7, 8];
+const INVERSION_LABELS = ['root position', '1st inversion', '2nd inversion', '3rd inversion'];
 
 /** Selectable open-string notes (C1–E5) for the per-string tuning dropdowns. */
 const NOTE_OPTIONS = Array.from({ length: 76 - 24 + 1 }, (_, i) => 24 + i).map((midi) => ({
@@ -30,28 +32,81 @@ function App() {
   const [scale, setScale] = useState<ScaleType>('major');
   const [chord, setChord] = useState<ChordType>('major');
   const [box, setBox] = useState<number | null>(null); // null = all positions
+  const [voicing, setVoicing] = useState<number | null>(null); // null = all chord notes
+  const [voicingMode, setVoicingMode] = useState<'common' | 'all'>('common');
+  const [includeInversions, setIncludeInversions] = useState(false);
   const [openStrings, setOpenStrings] = useState<number[]>(() => standardTuning(6).openStrings);
 
   const tuning = { name: 'Custom', openStrings };
   const stringCount = openStrings.length;
-  // Any tuning change can shift how many positions exist, so clear the selection.
+  // Any of these can shift how many positions/voicings exist, so clear the
+  // selections to avoid pointing at a stale index.
   const updateTuning = (next: number[]) => {
     setOpenStrings(next);
     setBox(null);
+    setVoicing(null);
+  };
+  const selectRoot = (r: string) => {
+    setRoot(r);
+    setVoicing(null);
+  };
+  const selectKind = (k: 'scale' | 'chord') => {
+    setKind(k);
+    setVoicing(null);
+  };
+  const selectChord = (c: ChordType) => {
+    setChord(c);
+    setVoicing(null);
   };
 
   const notes = kind === 'scale' ? notesInScale(root, scale) : notesInChord(root, chord);
   const selectedType = kind === 'scale' ? scale : chord;
 
-  // Scales get the position selector; everything else shows the whole
-  // scale/chord across the neck. The selected box may be out of range after a
-  // tuning change (position counts differ), so look it up defensively.
+  // Scales get the position selector; chords get the voicing stepper. With no
+  // selection both show the whole scale/chord across the neck. Indices are
+  // looked up defensively — counts differ after a root/chord/tuning change.
   const hasBoxes = kind === 'scale' && hasPositions(scale);
   const boxes = hasBoxes ? scalePositions(root, scale, tuning) : [];
   const selectedBox = hasBoxes && box !== null ? boxes[box - 1] : undefined;
-  const fretPositions = selectedBox
-    ? selectedBox.positions
-    : positionsForNotes(notes, tuning, DEFAULT_FRET_COUNT);
+
+  const voicings =
+    kind === 'chord'
+      ? chordVoicings(root, chord, tuning, DEFAULT_FRET_COUNT, {
+          common: voicingMode === 'common',
+          includeInversions,
+        })
+      : [];
+  const selectedVoicing = voicing !== null ? voicings[voicing] : undefined;
+
+  const fretPositions =
+    selectedBox?.positions ??
+    selectedVoicing?.positions ??
+    positionsForNotes(notes, tuning, DEFAULT_FRET_COUNT);
+  // Mark the unused strings (×) only when a single voicing shape is shown.
+  const mutedStrings = selectedVoicing
+    ? Array.from({ length: stringCount }, (_, s) => s).filter(
+        (s) => !selectedVoicing.positions.some((p) => p.stringIndex === s),
+      )
+    : [];
+
+  // Mode/inversion changes shift the voicing count, so reset the selection.
+  const selectVoicingMode = (mode: 'common' | 'all') => {
+    setVoicingMode(mode);
+    setVoicing(null);
+  };
+  const toggleInversions = () => {
+    setIncludeInversions((on) => !on);
+    setVoicing(null);
+  };
+
+  // Step through voicings; from "All notes" (null), ◀/▶ enter at the ends.
+  const stepVoicing = (dir: 1 | -1) => {
+    if (voicings.length === 0) return;
+    setVoicing((v) => {
+      const cur = v === null ? (dir > 0 ? -1 : 0) : v;
+      return (((cur + dir) % voicings.length) + voicings.length) % voicings.length;
+    });
+  };
 
   return (
     <main className="min-h-screen bg-neutral-950 text-neutral-100 px-6 py-10">
@@ -65,7 +120,7 @@ function App() {
             {ROOTS.map((r) => (
               <button
                 key={r}
-                onClick={() => setRoot(r)}
+                onClick={() => selectRoot(r)}
                 className={`min-w-11 rounded-md px-3 py-2 text-sm font-medium transition ${
                   r === root
                     ? 'bg-emerald-500 text-neutral-950'
@@ -83,7 +138,7 @@ function App() {
             {(['scale', 'chord'] as const).map((k) => (
               <button
                 key={k}
-                onClick={() => setKind(k)}
+                onClick={() => selectKind(k)}
                 className={`rounded px-4 py-1.5 text-sm font-medium capitalize transition ${
                   k === kind ? 'bg-emerald-500 text-neutral-950' : 'text-neutral-300 hover:text-white'
                 }`}
@@ -111,7 +166,7 @@ function App() {
               : CHORD_TYPES.map((c) => (
                   <button
                     key={c}
-                    onClick={() => setChord(c)}
+                    onClick={() => selectChord(c)}
                     className={`rounded-md px-3 py-2 text-sm font-medium transition ${
                       c === chord
                         ? 'bg-emerald-500 text-neutral-950'
@@ -216,8 +271,74 @@ function App() {
             </div>
           )}
 
+          {kind === 'chord' && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-xs uppercase tracking-wide text-neutral-500">Shape</span>
+              <button
+                onClick={() => setVoicing(null)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                  voicing === null
+                    ? 'bg-emerald-500 text-neutral-950'
+                    : 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
+                }`}
+              >
+                All notes
+              </button>
+              <button
+                onClick={() => stepVoicing(-1)}
+                disabled={voicings.length === 0}
+                className="rounded-md bg-neutral-800 px-3 py-1.5 text-sm font-medium text-neutral-200 transition hover:bg-neutral-700 disabled:opacity-40"
+                aria-label="Previous voicing"
+              >
+                ◀
+              </button>
+              <span className="min-w-20 text-center text-sm tabular-nums text-neutral-300">
+                {voicing === null ? `${voicings.length} shapes` : `${voicing + 1} / ${voicings.length}`}
+              </span>
+              <button
+                onClick={() => stepVoicing(1)}
+                disabled={voicings.length === 0}
+                className="rounded-md bg-neutral-800 px-3 py-1.5 text-sm font-medium text-neutral-200 transition hover:bg-neutral-700 disabled:opacity-40"
+                aria-label="Next voicing"
+              >
+                ▶
+              </button>
+              {selectedVoicing && (
+                <span className="ml-1 text-sm text-neutral-400">
+                  fret {selectedVoicing.baseFret} · {selectedVoicing.fingers}-finger
+                  {selectedVoicing.barre ? ' barre' : ''} · {INVERSION_LABELS[selectedVoicing.inversion]}
+                </span>
+              )}
+
+              <span className="ml-auto inline-flex rounded-md bg-neutral-800 p-1">
+                {(['common', 'all'] as const).map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => selectVoicingMode(m)}
+                    className={`rounded px-3 py-1 text-sm font-medium capitalize transition ${
+                      m === voicingMode
+                        ? 'bg-emerald-500 text-neutral-950'
+                        : 'text-neutral-300 hover:text-white'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </span>
+              <label className="flex cursor-pointer items-center gap-1.5 text-sm text-neutral-300">
+                <input
+                  type="checkbox"
+                  checked={includeInversions}
+                  onChange={toggleInversions}
+                  className="accent-emerald-500"
+                />
+                inversions
+              </label>
+            </div>
+          )}
+
           <div className="mt-3 overflow-x-auto">
-            <Fretboard positions={fretPositions} tuning={tuning} />
+            <Fretboard positions={fretPositions} tuning={tuning} mutedStrings={mutedStrings} />
           </div>
         </section>
       </div>

@@ -36,6 +36,7 @@ the theory unit-testable headless and the UI swappable.
 | **Rendering** | SVG, not Canvas. | Each note is a real DOM node → easy click-to-play and accessibility. Perf is a non-issue at this scale. |
 | **Styling** | Tailwind utilities only; `@theme`/`@layer` in `index.css` if needed. | Per project conventions. |
 | **Tuning** | Custom tunings + extended range (6/7/8-string) supported. | `Tuning` is just `openStrings: Midi[]`; the core was tuning-agnostic, so only positions needed work (per-string graceful degradation — see §4.2). |
+| **Chord shapes** | **Computed** voicings (windowed search + playability filter + curation), not hardcoded CAGED tables. | Works uniformly for every chord type and any tuning; re-derives the canonical grips while staying true to "computed, not hardcoded" (see §4.3). |
 
 ## 4. The theory layer (`src/theory/`)
 
@@ -173,12 +174,63 @@ carrying the harmonic meaning.
 This layer is exercised by **Vitest** unit tests (Vite-native). Examples: open
 low E is `E2`; 5th fret of low E is `A2`; A-major scale contains `C#` not `Db`.
 
+### 4.3 Chord voicings (`theory/voicings.ts`)
+
+The chord analogue of scale positions — "every practical way to grab this chord
+as a shape" — but, unlike positions, **computed, not hardcoded** (no CAGED shape
+tables). `chordVoicings(root, chord, tuning, fretCount, options)` returns
+ready-to-render `MappedPosition[]` groups, so the `Fretboard` draws a voicing
+with no special handling.
+
+**Generation.** Slide a hand-sized fret window (`MAX_FRET_SPAN = 3` ⇒ a 4-fret
+reach) across the neck. On each **contiguous run of strings**, take every
+chord-tone fret combination inside the window that sounds **all** the chord's
+tones (one note per string). Two musical properties fall out for free: the span
+limit means no voicing exceeds a hand's reach, and because fret 0 only sits in a
+window when `base == 0`, **open strings only appear near the nut** — movable
+shapes up the neck come out fully fretted (closed), the way they're really
+played.
+
+Raw enumeration yields ~100 shapes on a 6-string (700+ on an 8-string), most
+unplayable or redundant. **Two layers tame it:**
+
+1. **Playability (hard filter).** A simple hand model fingers each shape — open
+   strings are free; an index barre at the lowest fretted fret collapses every
+   note there to one finger (but only when no open string lies under it, since a
+   barre would fret it). Shapes needing more than `maxFingers` (default 4) are
+   dropped — that removes the 5-and-6-independent-finger monstrosities. Each
+   voicing carries `fingers` and `barre`. The model is deliberately a touch
+   *conservative* (it never under-counts), so a shape it calls playable really
+   is; the cost is that a few genuinely-playable stretchy grips get excluded.
+
+2. **Curation ("common" mode, the default).** Guitarists don't think "every
+   combination"; they think "play this chord with its root on the 6th string /
+   5th string / …". So we keep the **single best shape per group**, where the
+   group key is **(bass string, bass fret, open-vs-closed)** — the open C
+   (`x32010`) and the A-shape C barre at the 3rd fret (`x35553`) share a bass
+   note yet are distinct grips, separated by open-vs-closed. "Best" prefers
+   fuller chords, then fewer fingers, then more compact. This collapses the list
+   to the handful of canonical grips (≈6–13) — effectively re-deriving the CAGED
+   shapes by computation. `options.common = false` returns the full playable set
+   ("All" mode).
+
+**Inversions** (a non-root bass note) are tagged (`inversion`: 0 = root in bass,
+1 = 1st, …) and **off by default** (`options.includeInversions`), since "the
+chord" usually means root-in-bass. Fully **tuning-agnostic** — the same windowed
+search works on any `Tuning`.
+
+Known nuance: "common" still surfaces some **3-string fragments** (a partial
+triad rooted high up). They're valid but more "grip two notes" than "play the
+chord"; if they ever feel like noise, require ≥4 strings or only curate bass
+notes on the lowest strings.
+
 ## 5. The component layer (`src/components/`)
 
 - **`Fretboard`** — SVG. Horizontal layout: strings = horizontal lines, frets =
   vertical lines, inlay markers at 3·5·7·9·12·15·17·19·21. Each note position is
-  a `<circle>` + label. Takes a set of "active" notes to highlight; dims the rest.
-  Click a position → fires a callback (later wired to audio).
+  a `<circle>` + label. Takes a `MappedPosition[]` to highlight; optional
+  `mutedStrings` draws an `×` at the nut (chord-diagram feel for a single
+  voicing). Click a position → fires a callback (later wired to audio).
 - **`ScalePicker`** — choose key + scale type. Writes to the URL.
 - **`ChordPicker`** — choose chord (post scale-highlighting).
 - Components receive computed note sets from `src/theory/` as props; they hold no
@@ -220,6 +272,10 @@ interface NotePlayer {
   scales** — pentatonics + major modes (reuse the pentatonic shapes), blues
   (pentatonic + blue note), and harmonic/melodic minor (natural-minor boxes with
   raised degrees). 3-notes-per-string still to come.
+- **M7 — Chord shapes.** Computed voicings done (`theory/voicings.ts`): windowed
+  search → playability filter → "common" curation, with All/inversions toggles
+  and a voicing stepper in the UI (see §4.3). Click-to-play and URL state still
+  to come.
 
 Post-v1: sampled guitar audio, more scale/chord types.
 
