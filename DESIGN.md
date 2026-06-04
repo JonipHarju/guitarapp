@@ -102,14 +102,22 @@ Unlike scales/chords (pure pitch-class math), a scale *position* is a playing
 **convention** — a memorised, hand-sized shape — so it can't be fully derived.
 The reason is the **B string**: it's tuned a major 3rd above G, not a perfect
 4th, so every shape shifts up one fret on the top two strings. We therefore
-encode the 5 pentatonic box shapes as per-string `[lowFret, highFret]` offsets
-(with that shift baked in), the way scale formulas are hardcoded; the rest is
-computed — anchor the shape at the root's fret, map to positions, let root
-highlighting come from the annotated notes. Each box is **tiled across octaves**:
-every occurrence that fits entirely on the neck is included, so low keys get the
-octave-up copy and high keys don't (where it would run past the last fret). Major
-pentatonic reuses its relative minor's boxes (same five notes). Standard tuning only (the shift is
-tuning-specific). Full-scale systems (CAGED, 3NPS) are future work.
+encode the 5 pentatonic box shapes as per-string `[lowFret, highFret]` *spans*
+(with that shift baked in), the way scale formulas are hardcoded.
+
+The key reuse: a major-scale CAGED box occupies the **same fret region** as the
+matching major-pentatonic box, just with the 4th/7th filled in. So
+`scalePositions` takes each box span and includes every note of the *selected*
+scale that lands there — 2 per string for pentatonic, 2-3 for diatonic — from the
+same five shapes. Modes share the major-scale shapes, anchored on their parent
+major key (`ANCHOR_OFFSET`), the way major pentatonic reuses its relative minor.
+Each box is **tiled across octaves** (every occurrence that fits fully on the
+neck). Two scales don't share that skeleton and are derived differently:
+**blues** = minor pentatonic + ♭5, so it reuses the minor-pentatonic anchor and
+the fill picks up the blue note; **harmonic/melodic minor** = natural minor with
+raised degrees, so we take the natural-minor boxes and nudge the ♭7 (and ♭6 for
+melodic) up a fret. So `hasPositions` now covers all scales. Standard tuning
+only; 3-notes-per-string is future work.
 
 ### 4.1 Computed, not hardcoded
 
@@ -192,8 +200,10 @@ interface NotePlayer {
   light up, rest dim. The core "aha." *(First real feature, end-to-end.)*
 - **M4 — Click-to-play.** Wire `OscillatorPlayer` to fret clicks.
 - **M5 — Chords.** `notesInChord` + `ChordPicker`, reuse the fretboard.
-- **M6 — Scale positions.** Pentatonic 5-box system done (`theory/positions.ts`);
-  CAGED / 3-notes-per-string for full scales still to come.
+- **M6 — Scale positions.** 5-box system done (`theory/positions.ts`) for **all
+  scales** — pentatonics + major modes (reuse the pentatonic shapes), blues
+  (pentatonic + blue note), and harmonic/melodic minor (natural-minor boxes with
+  raised degrees). 3-notes-per-string still to come.
 
 Post-v1: custom tunings, sampled guitar audio, more scale/chord types.
 

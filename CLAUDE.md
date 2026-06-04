@@ -29,7 +29,7 @@ The theory layer (`src/theory/`) is unit-tested; tests live alongside the code a
 ## v1 scope (status)
 
 - ✅ Scales on the fretboard — pick a key + scale type, highlight matching notes across all 6 strings
-- ✅ Scale positions — pentatonic 5-box system, tiled across octaves (CAGED / 3-notes-per-string for full scales still to do)
+- ✅ Scale positions — 5-box system, tiled across octaves, for all scales (pentatonics, major modes, blues, harmonic/melodic minor); 3-notes-per-string still to do
 - ◻️ Chord shapes / fingerings — theory exists (`notesInChord`) and chords light up the neck, but no dedicated chord-shape UI yet
 - ◻️ Click a fret position to play the note (Web Audio) — not started
 - ◻️ Shareable URL state (`?key=A&scale=minor`) — planned, not started
@@ -43,7 +43,7 @@ Current layout (the dependency rule below is enforced by discipline, not tooling
   - `notes.ts` — pitch model (pitch classes 0–11, MIDI numbers, scientific pitch notation), name parsing, key-aware spelling, `AnnotatedNote`, `displayName`.
   - `scales.ts` / `chords.ts` — formulas + `notesInScale` / `notesInChord`, returning annotated note groups.
   - `fretboard.ts` — `Tuning`, `STANDARD_TUNING`, `pitchAt`, and `positionsForNotes` (maps a note group onto neck positions).
-  - `positions.ts` — pentatonic box shapes + `pentatonicBoxes`.
+  - `positions.ts` — box shapes + `scalePositions` / `hasPositions` (pentatonics + major modes; diatonic boxes reuse the pentatonic shapes).
   - `index.ts` — barrel export.
 - `src/components/` — React/SVG presentation over the theory layer. `Fretboard.tsx` renders a `MappedPosition[]` it's handed; it owns no theory math.
 - `src/App.tsx` — wires pickers (root / scale / chord / position) to theory functions and feeds the results to `Fretboard`.

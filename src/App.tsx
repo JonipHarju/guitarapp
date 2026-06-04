@@ -3,10 +3,8 @@ import { NOTE_NAMES_SHARP, displayName } from './theory/notes';
 import { SCALE_TYPES, notesInScale, type ScaleType } from './theory/scales';
 import { CHORD_TYPES, notesInChord, type ChordType } from './theory/chords';
 import { DEFAULT_FRET_COUNT, positionsForNotes, STANDARD_TUNING } from './theory/fretboard';
-import { pentatonicBoxes, type PentatonicScale } from './theory/positions';
+import { hasPositions, scalePositions } from './theory/positions';
 import { Fretboard } from './components/Fretboard';
-
-const PENTATONIC_SCALES: ScaleType[] = ['minorPentatonic', 'majorPentatonic'];
 
 const ROOTS = [...NOTE_NAMES_SHARP];
 
@@ -29,12 +27,12 @@ function App() {
   const notes = kind === 'scale' ? notesInScale(root, scale) : notesInChord(root, chord);
   const selectedType = kind === 'scale' ? scale : chord;
 
-  // Pentatonic scales get the 5-box position system; everything else shows the
-  // whole scale/chord across the neck.
-  const isPentatonic = kind === 'scale' && PENTATONIC_SCALES.includes(scale);
-  const boxes = isPentatonic ? pentatonicBoxes(root, scale as PentatonicScale) : [];
+  // Scales with a box system (pentatonics + major modes) get the position
+  // selector; everything else shows the whole scale/chord across the neck.
+  const hasBoxes = kind === 'scale' && hasPositions(scale);
+  const boxes = hasBoxes ? scalePositions(root, scale) : [];
   const fretPositions =
-    isPentatonic && box !== null
+    hasBoxes && box !== null
       ? boxes[box - 1].positions
       : positionsForNotes(notes, STANDARD_TUNING, DEFAULT_FRET_COUNT);
 
@@ -131,7 +129,7 @@ function App() {
         <section className="mt-10">
           <h2 className="text-sm font-medium uppercase tracking-wide text-neutral-500">Fretboard</h2>
 
-          {isPentatonic && (
+          {hasBoxes && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="mr-1 text-xs uppercase tracking-wide text-neutral-500">Position</span>
               <button
