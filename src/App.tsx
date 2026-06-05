@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { NOTE_NAMES_SHARP, displayName, midiToSpn } from './theory/notes';
+import { useRef, useState } from 'react';
+import { OscillatorPlayer, type NotePlayer } from './audio';
+import { NOTE_NAMES_SHARP, displayName, midiToSpn, type AnnotatedNote } from './theory/notes';
 import { SCALE_TYPES, notesInScale, type ScaleType } from './theory/scales';
 import { CHORD_TYPES, notesInChord, type ChordType } from './theory/chords';
 import { DEFAULT_FRET_COUNT, positionsForNotes, standardTuning } from './theory/fretboard';
@@ -16,6 +17,28 @@ const NOTE_OPTIONS = Array.from({ length: 76 - 24 + 1 }, (_, i) => 24 + i).map((
   midi,
   label: midiToSpn(midi),
 }));
+
+const NOTE_GAP_MS = 380; // spacing between notes when arpeggiating a scale
+const STRUM_GAP_MS = 25; // tiny per-note offset so a chord feels like a downstroke
+
+/**
+ * Ascending MIDI pitches for a note group — one note per degree, root first,
+ * each subsequent pitch the next one *up*. The group repeats at the octave, so
+ * we stop after one pass (the octave-up root is never replayed). Used for both
+ * scales and chords (an arpeggio).
+ */
+function noteSequence(notes: AnnotatedNote[]): number[] {
+  if (notes.length === 0) return [];
+  let prev = 48 + notes[0].pitchClass; // anchor the root in C3..B3
+  const seq = [prev];
+  for (const note of notes.slice(1)) {
+    let midi = note.pitchClass;
+    while (midi <= prev) midi += 12; // lift to the next occurrence above the last
+    seq.push(midi);
+    prev = midi;
+  }
+  return seq;
+}
 
 /** "naturalMinor" -> "natural minor", "minor7b5" -> "minor 7 b5" */
 function label(name: string): string {
@@ -36,6 +59,18 @@ function App() {
   const [voicingMode, setVoicingMode] = useState<'common' | 'all'>('common');
   const [includeInversions, setIncludeInversions] = useState(false);
   const [openStrings, setOpenStrings] = useState<number[]>(() => standardTuning(6).openStrings);
+
+  // One player for the app's lifetime; its AudioContext lazily inits on first click.
+  const playerRef = useRef<NotePlayer | null>(null);
+  const playNote = (midi: number) => {
+    playerRef.current ??= new OscillatorPlayer();
+    playerRef.current.play(midi);
+  };
+  const playSequence = () => {
+    // Scales arpeggiate (one note at a time); chords strum (a quick downstroke).
+    const gap = kind === 'chord' ? STRUM_GAP_MS : NOTE_GAP_MS;
+    noteSequence(notes).forEach((midi, i) => setTimeout(() => playNote(midi), i * gap));
+  };
 
   const tuning = { name: 'Custom', openStrings };
   const stringCount = openStrings.length;
@@ -181,9 +216,17 @@ function App() {
         </section>
 
         <section className="mt-10">
-          <h2 className="text-sm font-medium uppercase tracking-wide text-neutral-500">
-            {root} {label(selectedType)}
-          </h2>
+          <div className="flex items-center gap-3">
+            <h2 className="text-sm font-medium uppercase tracking-wide text-neutral-500">
+              {root} {label(selectedType)}
+            </h2>
+            <button
+              onClick={playSequence}
+              className="rounded-md bg-neutral-800 px-3 py-1 text-sm font-medium text-neutral-200 transition hover:bg-neutral-700"
+            >
+              ▶ Play {kind}
+            </button>
+          </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {notes.map((note, i) => (
               <span
@@ -344,6 +387,7 @@ function App() {
               tuning={tuning}
               mutedStrings={mutedStrings}
               barres={barres}
+              onPlayNote={playNote}
             />
           </div>
         </section>

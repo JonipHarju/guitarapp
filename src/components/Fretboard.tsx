@@ -11,6 +11,8 @@ interface FretboardProps {
   mutedStrings?: number[];
   /** Index barres to draw under the note marks — for chord-voicing diagrams. */
   barres?: Barre[];
+  /** Called with a position's pitch (MIDI) when its note mark is clicked. */
+  onPlayNote?: (midi: number) => void;
 }
 
 // Geometry (SVG user units). The board is drawn at a fixed natural size and
@@ -39,6 +41,7 @@ export function Fretboard({
   fretCount = 24,
   mutedStrings = [],
   barres = [],
+  onPlayNote,
 }: FretboardProps) {
   const stringCount = tuning.openStrings.length;
 
@@ -181,7 +184,11 @@ export function Fretboard({
         const cx = noteX(pos.fret);
         const cy = rowY(rowOf(pos.stringIndex));
         return (
-          <g key={`note-${pos.stringIndex}-${pos.fret}`}>
+          <g
+            key={`note-${pos.stringIndex}-${pos.fret}`}
+            onClick={onPlayNote ? () => onPlayNote(pos.midi) : undefined}
+            className={onPlayNote ? 'cursor-pointer' : undefined}
+          >
             <circle
               cx={cx}
               cy={cy}
