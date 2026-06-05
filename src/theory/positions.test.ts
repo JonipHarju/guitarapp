@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { hasPositions, scalePositions } from './positions';
-import { notesInScale } from './scales';
+import { notesInScale, type ScaleType } from './scales';
 import { parseSpn } from './notes';
-import type { Tuning } from './fretboard';
+import { STANDARD_TUNING, type Tuning } from './fretboard';
 
 const SEVEN_STRING: Tuning = {
   name: '7-string',
@@ -24,9 +24,6 @@ const ALL_C1: Tuning = {
 const fretsOn = (box: { positions: { stringIndex: number; fret: number }[] }, s: number) =>
   box.positions.filter((p) => p.stringIndex === s).map((p) => p.fret).sort((a, b) => a - b);
 
-const fretsOnString = (box: { positions: { stringIndex: number; fret: number }[] }, s: number) =>
-  box.positions.filter((p) => p.stringIndex === s).map((p) => p.fret).sort((a, b) => a - b);
-
 describe('scalePositions — pentatonic', () => {
   it('returns 5 boxes built from whole 2-note-per-string occurrences', () => {
     const boxes = scalePositions('A', 'minorPentatonic');
@@ -43,13 +40,13 @@ describe('scalePositions — pentatonic', () => {
 
   it('places A minor pentatonic box 1 at the classic 5th-fret shape', () => {
     const [box1] = scalePositions('A', 'minorPentatonic');
-    expect(fretsOnString(box1, 0).slice(0, 2)).toEqual([5, 8]); // A (root) and C
+    expect(fretsOn(box1, 0).slice(0, 2)).toEqual([5, 8]); // A (root) and C
     const root = box1.positions.find((p) => p.stringIndex === 0 && p.fret === 5);
     expect(root?.note.isRoot).toBe(true);
   });
 
   it('tiles a box across octaves when it fits (E minor box 1 at nut and 12th fret)', () => {
-    const lowE = fretsOnString(scalePositions('E', 'minorPentatonic')[0], 0);
+    const lowE = fretsOn(scalePositions('E', 'minorPentatonic')[0], 0);
     expect(lowE).toContain(0); // open position
     expect(lowE).toContain(12); // same shape an octave up
   });
@@ -62,13 +59,13 @@ describe('scalePositions — pentatonic', () => {
 
   it('keeps the B-string shift (box 3 sits a fret higher on the B string)', () => {
     const box3 = scalePositions('A', 'minorPentatonic')[2];
-    expect(fretsOnString(box3, 0).slice(0, 2)).toEqual([10, 12]);
-    expect(fretsOnString(box3, 4).slice(0, 2)).toEqual([10, 13]); // shifted up vs the low E
+    expect(fretsOn(box3, 0).slice(0, 2)).toEqual([10, 12]);
+    expect(fretsOn(box3, 4).slice(0, 2)).toEqual([10, 13]); // shifted up vs the low E
   });
 
   it('shares its relative minor boxes for major pentatonic, with the major root marked', () => {
     const [box1] = scalePositions('C', 'majorPentatonic');
-    expect(fretsOnString(box1, 0).slice(0, 2)).toEqual([5, 8]);
+    expect(fretsOn(box1, 0).slice(0, 2)).toEqual([5, 8]);
     const root = box1.positions.find((p) => p.stringIndex === 0 && p.fret === 8); // C
     expect(root?.note.isRoot).toBe(true);
   });
@@ -77,7 +74,7 @@ describe('scalePositions — pentatonic', () => {
 describe('scalePositions — diatonic', () => {
   it('fills the box with the 4th/7th (C major box 1 low E = A, B, C)', () => {
     const [box1] = scalePositions('C', 'major');
-    expect(fretsOnString(box1, 0).slice(0, 3)).toEqual([5, 7, 8]); // A, B, C
+    expect(fretsOn(box1, 0).slice(0, 3)).toEqual([5, 7, 8]); // A, B, C
   });
 
   it('only ever contains notes from the scale', () => {
@@ -144,6 +141,30 @@ describe('scalePositions — altered minor', () => {
     expect(allPcs.has(8)).toBe(true); // G#
     expect(allPcs.has(5)).toBe(false); // F gone
     expect(allPcs.has(7)).toBe(false); // G gone
+  });
+
+  it('keeps altered-minor boxes on the neck for any fret count', () => {
+    // Raising a degree pushes it up a fret, which can run a top-of-neck note
+    // past a short board; those notes are dropped, not drawn off the end.
+    for (const scale of ['harmonicMinor', 'melodicMinor'] as const) {
+      const scalePcs = new Set(notesInScale('A', scale).map((n) => n.pitchClass));
+      for (let fretCount = 12; fretCount <= 24; fretCount++) {
+        for (const box of scalePositions('A', scale, STANDARD_TUNING, fretCount)) {
+          for (const p of box.positions) {
+            expect(p.fret).toBeLessThanOrEqual(fretCount);
+            expect(scalePcs.has(p.pitchClass)).toBe(true);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('scalePositions — no box system', () => {
+  it('returns [] for a scale that has neither a template nor an altered-minor rule', () => {
+    // Defensive guard: every real ScaleType has positions, so this needs a cast.
+    expect(scalePositions('A', 'notAScale' as ScaleType)).toEqual([]);
+    expect(hasPositions('notAScale' as ScaleType)).toBe(false);
   });
 });
 

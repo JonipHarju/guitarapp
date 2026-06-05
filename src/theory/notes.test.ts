@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   displayName,
+  midiToOctave,
   midiToSpn,
   nameForPitchClass,
   notesFromFormula,
@@ -42,6 +43,27 @@ describe('scientific pitch notation', () => {
   it('places middle C at 60', () => {
     expect(parseSpn('C4')).toBe(60);
   });
+
+  it('handles low and negative octaves', () => {
+    expect(parseSpn('C0')).toBe(12);
+    expect(parseSpn('C-1')).toBe(0); // the MIDI floor
+    expect(midiToOctave(0)).toBe(-1);
+    expect(midiToOctave(60)).toBe(4);
+    expect(midiToSpn(0)).toBe('C-1');
+  });
+
+  it('round-trips accidental pitches', () => {
+    expect(parseSpn('C#4')).toBe(61);
+    expect(parseSpn('Bb3')).toBe(58);
+    expect(midiToSpn(61, true)).toBe('Db4'); // flat spelling when asked
+  });
+
+  it('rejects malformed scientific pitch', () => {
+    expect(() => parseSpn('C')).toThrow(); // no octave
+    expect(() => parseSpn('H4')).toThrow(); // bad letter
+    expect(() => parseSpn('')).toThrow();
+    expect(() => parseSpn('4C')).toThrow();
+  });
 });
 
 describe('spelling', () => {
@@ -50,11 +72,18 @@ describe('spelling', () => {
     expect(preferFlats('F')).toBe(true);
     expect(preferFlats('Bb')).toBe(true);
     expect(preferFlats('F#')).toBe(false);
+    expect(preferFlats('C')).toBe(false); // bare natural, not a flat tonic
+    expect(preferFlats('G#')).toBe(false); // explicit sharp wins
   });
 
   it('names pitch classes accordingly', () => {
     expect(nameForPitchClass(1, false)).toBe('C#');
     expect(nameForPitchClass(1, true)).toBe('Db');
+  });
+
+  it('wraps out-of-range pitch classes', () => {
+    expect(nameForPitchClass(12)).toBe('C');
+    expect(nameForPitchClass(-1)).toBe('B');
   });
 });
 
@@ -76,6 +105,27 @@ describe('notesFromFormula', () => {
     const dim7 = notesFromFormula('C', [[0, 1], [3, 3], [6, 5], [9, 7]]);
     expect(dim7.map((n) => n.name)).toEqual(['C', 'Eb', 'Gb', 'Bbb']);
     expect(dim7.map((n) => n.label)).toEqual(['R', 'b3', 'b5', 'bb7']);
+  });
+
+  it('labels a raised fifth as #5, not b6', () => {
+    const aug = notesFromFormula('C', [[0, 1], [4, 3], [8, 5]]);
+    expect(aug.map((n) => n.name)).toEqual(['C', 'E', 'G#']);
+    expect(aug.map((n) => n.label)).toEqual(['R', '3', '#5']);
+  });
+
+  it('wraps extreme degree alterations to the shorter accidental side', () => {
+    // Pathological intervals (never produced by real scales/chords) exercise the
+    // ±12 wrap that keeps a label from running to many accidentals.
+    expect(notesFromFormula('C', [[8, 1]])[0].label).toBe('bbbb1'); // +8 → −4
+    expect(notesFromFormula('C', [[2, 7]])[0].label).toBe('###7'); // −9 → +3
+  });
+
+  it('produces double sharps for an exotic root (D# major has F## and C##)', () => {
+    const MAJOR = [[0, 1], [2, 2], [4, 3], [5, 4], [7, 5], [9, 6], [11, 7]] as const;
+    const notes = notesFromFormula('D#', MAJOR);
+    expect(notes.map((n) => n.name)).toEqual(['D#', 'E#', 'F##', 'G#', 'A#', 'B#', 'C##']);
+    // ...and displayName collapses only the double accidentals (E#/B# read fine).
+    expect(notes.map(displayName)).toEqual(['D#', 'E#', 'G', 'G#', 'A#', 'B#', 'D']);
   });
 });
 
