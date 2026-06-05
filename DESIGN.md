@@ -37,6 +37,7 @@ the theory unit-testable headless and the UI swappable.
 | **Styling** | Tailwind utilities only; `@theme`/`@layer` in `index.css` if needed. | Per project conventions. |
 | **Tuning** | Custom tunings + extended range (6/7/8-string) supported. | `Tuning` is just `openStrings: Midi[]`; the core was tuning-agnostic, so only positions needed work (per-string graceful degradation — see §4.2). |
 | **Chord shapes** | **Computed** voicings (windowed search + playability filter + curation), not hardcoded CAGED tables. | Works uniformly for every chord type and any tuning; re-derives the canonical grips while staying true to "computed, not hardcoded" (see §4.3). |
+| **Arpeggios** | **Sweep shapes** — one note per string across the neck, a separate generator from voicings; computed first, hand-encoded CAGED templates only if the auto-fingerings are unidiomatic (see §4.4). | A sweep is a one-note-per-string *path*, the geometric opposite of a grip, so it can't reuse `chordVoicings`; notes are free (`notesInChord`), only shape selection is new. |
 
 ## 4. The theory layer (`src/theory/`)
 
@@ -226,6 +227,74 @@ triad rooted high up). They're valid but more "grip two notes" than "play the
 chord"; if they ever feel like noise, require ≥4 strings or only curate bass
 notes on the lowest strings.
 
+### 4.4 Arpeggio sweep shapes (`theory/arpeggios.ts`) — planned
+
+**What it is, and why it's a third thing.** An *arpeggio* plays a chord's tones
+one at a time rather than together. A **sweep arpeggio** is a specific shape for
+it: **exactly one note per string**, laid out so the pick rakes continuously
+across the neck without two notes ringing together. Geometrically it is the
+*opposite* of a chord voicing — a voicing is a compact grip where notes sound
+simultaneously (multiple notes per string allowed, ≤4-fret reach); a sweep is a
+one-note-per-string **path** that rolls across several frets and octaves. So it
+is neither `scalePositions` (a hand-sized memorised box) nor `chordVoicings` (a
+grip); it gets its own module, structured to look like a scale position so the UI
+and `Fretboard` need (almost) no new code:
+
+```ts
+export interface ArpeggioShape {
+  index: number;                // 1-based, CAGED-ordered
+  name: string;                 // "Shape 1" (or "E-shape", …)
+  positions: MappedPosition[];  // exactly one per played string, low → high
+}
+export function arpeggioShapes(
+  root: string, chord: ChordType, tuning?: Tuning, fretCount?: number,
+): ArpeggioShape[]
+```
+
+**Computed first, templated only if needed** (the same call we already made for
+positions vs. voicings). The notes are free — they are exactly
+`notesInChord(root, chord)`'s pitch classes; the whole job is *shape selection*.
+Two routes:
+
+- **Computed (preferred).** Anchor to each CAGED position (reuse the anchoring
+  idea from `scalePositions` — `mod12` from the root to a low-E box fret). Walk
+  the strings low → high; on each string pick the **single** chord tone whose
+  fret is nearest a rolling center that climbs as we ascend, forcing one note per
+  string and a monotonic path. Tile across every octave that fits the neck (same
+  loop shape as `scalePositions`). Pure mod-12 + `pitchAt`, so it is
+  **tuning-agnostic for free**, and it stays true to "computed, not hardcoded."
+- **Templated (fallback).** Hand-encode the classic CAGED sweep shapes (3- and
+  5-string triad/7th arpeggios) as per-string fret offsets, exactly like
+  `MINOR_PENTATONIC_BOXES`. More idiomatic, but one template set *per chord
+  quality* and it only adapts to retuning via the same graceful-degradation fill.
+
+We build computed first; if the auto-picked fingerings come out unidiomatic we
+add templates for the qualities that need them.
+
+**The honest caveat** (mirrors §4.2's harmonic/melodic-minor note): the computed
+path guarantees **provably correct notes** — tests enforce in-chord membership
+and one-note-per-string — but the *fingering* it chooses is heuristic and may be
+stretchy on some qualities. Notes right, ergonomics approximate; templates are
+the escape hatch if that matters.
+
+**Playback.** The arpeggiating machinery already exists in `App.tsx`
+(`noteSequence` + a per-kind gap). A sweep needs two small additions: a **third
+gap** (~60–100 ms, between the chord strum's 25 ms and the scale arpeggio's
+380 ms) and ordering by **string** (low → high), with a **down-sweep** appended
+(`[...up, ...down.reverse()]`) so it rakes both directions the way it's played.
+
+**UI.** Add `'arpeggio'` as a third `kind` alongside `'scale' | 'chord'`, with a
+shape **stepper** reusing the voicing/position-stepper pattern. The `Fretboard`
+is untouched — it just renders the `MappedPosition[]`.
+
+**Tests** (the payoff — silent on the UI, instant in a test): every position is
+in-chord; **exactly one note per string**; frets ascend monotonically across the
+played strings; shapes are correct under a non-standard tuning; octave tiling
+stays on the neck.
+
+**Effort:** ~½–1 day for the computed module + tests, ~1–2 hrs UI, ~30 min
+playback; +½ day if templates are needed.
+
 ## 5. The component layer (`src/components/`)
 
 - **`Fretboard`** — SVG. Horizontal layout: strings = horizontal lines, frets =
@@ -279,6 +348,11 @@ interface NotePlayer {
   search → playability filter → "common" curation, with All/inversions toggles
   and a voicing stepper in the UI (see §4.3). Click-to-play and URL state still
   to come.
+- **M8 — Arpeggio sweep shapes.** *Planned* (see §4.4). New `theory/arpeggios.ts`
+  generating one-note-per-string sweep paths (computed; CAGED templates as a
+  fallback), a third `'arpeggio'` kind with a shape stepper, and sweep playback
+  (third gap + string-order + down-sweep). Notes come from `notesInChord`; only
+  shape selection and the UI wiring are new.
 
 Post-v1: sampled guitar audio, more scale/chord types.
 
