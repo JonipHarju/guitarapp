@@ -31,7 +31,7 @@ The theory layer (`src/theory/`) is unit-tested; tests live alongside the code a
 - ✅ Scales on the fretboard — pick a key + scale type, highlight matching notes across all 6 strings
 - ✅ Scale positions — 5-box system, tiled across octaves, for all scales (pentatonics, major modes, blues, harmonic/melodic minor); 3-notes-per-string still to do
 - ✅ Chord shapes / fingerings — computed voicings (`theory/voicings.ts`): windowed search + playability filter + "common" curation, with All/inversions toggles and a voicing stepper. Chords also still light up the whole neck ("All notes").
-- ◻️ Click a fret position to play the note (Web Audio) — not started
+- ✅ Click a fret position to play the note (Web Audio) — `OscillatorPlayer` behind the `NotePlayer` interface; `Fretboard` fires `onPlayNote(midi)` per dot, and a "play" button arpeggiates the whole scale/chord (`noteSequence`).
 - ◻️ Shareable URL state (`?key=A&scale=minor`) — planned, not started
 - ✅ Tunings — 6/7/8 strings with a per-string custom tuning editor (+ reset to standard); the theory is fully tuning-agnostic.
 
@@ -47,8 +47,8 @@ Current layout (the dependency rule below is enforced by discipline, not tooling
   - `voicings.ts` — `chordVoicings` (computed chord shapes: windowed search + playability filter + curation — see the Music-theory model section).
   - `index.ts` — barrel export.
 - `src/components/` — React/SVG presentation over the theory layer. `Fretboard.tsx` renders a `MappedPosition[]` it's handed (+ optional `mutedStrings` for `×` markers and `barres` for finger-bars — chord-diagram extras for a single voicing); it owns no theory math.
-- `src/App.tsx` — wires pickers (root / scale / chord / position / voicing) to theory functions and feeds the results to `Fretboard`. Holds the chord-voicing UI state (Common/All mode, inversions toggle, voicing index) and resets the voicing index whenever the count can change (root/chord/kind/tuning/mode/inversions).
-- `src/audio/` — not created yet (Web Audio wrappers will go here, behind a swappable `NotePlayer` interface).
+- `src/App.tsx` — wires pickers (root / scale / chord / position / voicing) to theory functions and feeds the results to `Fretboard`. Holds the chord-voicing UI state (Common/All mode, inversions toggle, voicing index) and resets the voicing index whenever the count can change (root/chord/kind/tuning/mode/inversions). Owns the lazily-initialized `NotePlayer` (`playerRef`), passes `onPlayNote` to the `Fretboard`, and arpeggiates the current note set on the "play" button via `noteSequence`.
+- `src/audio/` — Web Audio playback behind a swappable `NotePlayer` interface. `OscillatorPlayer` is the v1 implementation (one `AudioContext`, oscillator + gain envelope per note, lazily created on first user gesture). A sampled-guitar player can drop in later behind the same interface with no component changes.
 
 The discipline is: **music-theory math must not import from React, and components must not own theory state.** Components consume `src/theory/` functions and pass results to JSX. This keeps the theory unit-testable and the UI swappable.
 
