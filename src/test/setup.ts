@@ -2,6 +2,16 @@
 
 // jest-dom matchers (`toBeInTheDocument`, `toHaveClass`, …) for component tests.
 import '@testing-library/jest-dom/vitest';
+import { afterEach } from 'vitest';
+
+// The app mirrors its selection to the URL (useUrlState), and jsdom's
+// window.location persists across tests in a file. Reset it after each test so
+// one test's picks can't leak in as the next test's initial state.
+afterEach(() => {
+  if (typeof globalThis.window !== 'undefined') {
+    window.history.replaceState(null, '', '/');
+  }
+});
 
 // The app lazily constructs an OscillatorPlayer (Web Audio) on the first note
 // click. jsdom has no Web Audio, so stub a no-op AudioContext: component tests
