@@ -1,6 +1,10 @@
-import { STANDARD_TUNING, type MappedPosition, type Tuning } from '../theory/fretboard';
-import type { Barre } from '../theory/voicings';
-import { displayName } from '../theory/notes';
+import {
+  STANDARD_TUNING,
+  type MappedPosition,
+  type Tuning,
+} from "../theory/fretboard";
+import type { Barre } from "../theory/voicings";
+import { displayName } from "../theory/notes";
 
 interface FretboardProps {
   /** Positions to highlight across the neck (already mapped from notes). */
@@ -59,9 +63,11 @@ export function Fretboard({
   const fretWireX = (fret: number) => nutX + fret * FRET_SPACING;
   const fretCenterX = (fret: number) => nutX + (fret - 0.5) * FRET_SPACING;
   // Open notes sit in the column left of the nut; fretted notes in the fret space.
-  const noteX = (fret: number) => (fret === 0 ? PAD_X + OPEN_COL_WIDTH / 2 : fretCenterX(fret));
+  const noteX = (fret: number) =>
+    fret === 0 ? PAD_X + OPEN_COL_WIDTH / 2 : fretCenterX(fret);
   // Lower (thicker) strings get a heavier line.
-  const stringWidth = (stringIndex: number) => 1 + (stringCount - 1 - stringIndex) * 0.4;
+  const stringWidth = (stringIndex: number) =>
+    1 + (stringCount - 1 - stringIndex) * 0.4;
 
   const frets = Array.from({ length: fretCount }, (_, i) => i + 1);
   const rows = Array.from({ length: stringCount }, (_, row) => row);
@@ -69,28 +75,63 @@ export function Fretboard({
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className="w-full min-w-[860px]"
+      // Keep a min-width on small screens (the parent scrolls) so frets stay
+      // readable; at the desktop breakpoint drop it so the whole board scales
+      // to fit the column — no scrolling.
+      className="w-full min-w-[860px] lg:min-w-0"
       role="img"
       aria-label={`Guitar fretboard, ${tuning.name}, ${fretCount} frets`}
     >
+      <defs>
+        {/* Fingerboard grain: darker in the middle, lifting at the edges.
+            Colors come from the theme tokens (see index.css). */}
+        <linearGradient id="fb-wood" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" style={{ stopColor: "var(--color-board-top)" }} />
+          <stop offset="50%" style={{ stopColor: "var(--color-board-mid)" }} />
+          <stop offset="100%" style={{ stopColor: "var(--color-board-bottom)" }} />
+        </linearGradient>
+        {/* Mother-of-pearl inlay. */}
+        <radialGradient id="fb-pearl" cx="38%" cy="32%" r="75%">
+          <stop offset="0%" style={{ stopColor: "var(--color-inlay-light)" }} />
+          <stop offset="60%" style={{ stopColor: "var(--color-inlay-mid)" }} />
+          <stop offset="100%" style={{ stopColor: "var(--color-inlay-dark)" }} />
+        </radialGradient>
+      </defs>
+
       {/* Fingerboard */}
       <rect
         x={nutX}
         y={topY - 12}
         width={boardRight - nutX}
         height={bottomY - topY + 24}
-        rx={4}
-        className="fill-stone-800"
+        rx={5}
+        fill="url(#fb-wood)"
+        className="stroke-line"
+        strokeWidth={1}
       />
 
       {/* Inlay markers (under strings/frets) */}
       {SINGLE_DOT_FRETS.filter((f) => f <= fretCount).map((f) => (
-        <circle key={`inlay-${f}`} cx={fretCenterX(f)} cy={midY} r={INLAY_RADIUS} className="fill-stone-600" />
+        <circle
+          key={`inlay-${f}`}
+          cx={fretCenterX(f)}
+          cy={midY}
+          r={INLAY_RADIUS}
+          fill="url(#fb-pearl)"
+        />
       ))}
       {DOUBLE_DOT_FRETS.filter((f) => f <= fretCount).map((f) => (
-        <g key={`inlay2-${f}`} className="fill-stone-600">
-          <circle cx={fretCenterX(f)} cy={midY - STRING_SPACING} r={INLAY_RADIUS} />
-          <circle cx={fretCenterX(f)} cy={midY + STRING_SPACING} r={INLAY_RADIUS} />
+        <g key={`inlay2-${f}`} fill="url(#fb-pearl)">
+          <circle
+            cx={fretCenterX(f)}
+            cy={midY - STRING_SPACING}
+            r={INLAY_RADIUS}
+          />
+          <circle
+            cx={fretCenterX(f)}
+            cy={midY + STRING_SPACING}
+            r={INLAY_RADIUS}
+          />
         </g>
       ))}
 
@@ -102,7 +143,7 @@ export function Fretboard({
           x2={fretWireX(f)}
           y1={topY}
           y2={bottomY}
-          className="stroke-neutral-500"
+          className="stroke-line"
           strokeWidth={2}
         />
       ))}
@@ -113,7 +154,7 @@ export function Fretboard({
         x2={nutX}
         y1={topY}
         y2={bottomY}
-        className="stroke-neutral-200"
+        className="stroke-nut"
         strokeWidth={NUT_WIDTH}
         strokeLinecap="round"
       />
@@ -128,7 +169,7 @@ export function Fretboard({
             x2={boardRight}
             y1={rowY(row)}
             y2={rowY(row)}
-            className="stroke-neutral-300"
+            className="stroke-string/70"
             strokeWidth={stringWidth(stringIndex)}
           />
         );
@@ -141,7 +182,7 @@ export function Fretboard({
           x={fretCenterX(f)}
           y={bottomY + 24}
           textAnchor="middle"
-          className="fill-neutral-500 text-[11px]"
+          className="fill-fg-subtle font-mono text-[11px]"
         >
           {f}
         </text>
@@ -160,7 +201,7 @@ export function Fretboard({
             y2={rowY(Math.max(rowA, rowB))}
             strokeWidth={NOTE_RADIUS * 1.9}
             strokeLinecap="round"
-            className="stroke-neutral-100/30"
+            className="stroke-nut/25"
           />
         );
       })}
@@ -173,34 +214,46 @@ export function Fretboard({
           y={rowY(rowOf(stringIndex))}
           textAnchor="middle"
           dominantBaseline="central"
-          className="fill-neutral-400 text-[15px] font-bold"
+          className="fill-fg-subtle font-mono text-[14px] font-bold"
         >
           ×
         </text>
       ))}
 
-      {/* Highlighted notes */}
+      {/* Highlighted notes — root in the accent color with a crisp ring, rest neutral */}
       {positions.map((pos) => {
         const cx = noteX(pos.fret);
         const cy = rowY(rowOf(pos.stringIndex));
+        const isRoot = pos.note.isRoot;
         return (
           <g
             key={`note-${pos.stringIndex}-${pos.fret}`}
             onClick={onPlayNote ? () => onPlayNote(pos.midi) : undefined}
-            className={onPlayNote ? 'cursor-pointer' : undefined}
+            className={onPlayNote ? "cursor-pointer" : undefined}
           >
+            {isRoot && (
+              <circle
+                cx={cx}
+                cy={cy}
+                r={NOTE_RADIUS + 2.5}
+                className="fill-none stroke-accent-strong"
+                strokeWidth={1.5}
+              />
+            )}
             <circle
               cx={cx}
               cy={cy}
               r={NOTE_RADIUS}
-              className={pos.note.isRoot ? 'fill-emerald-400' : 'fill-neutral-100'}
+              className={isRoot ? "fill-accent" : "fill-note"}
             />
             <text
               x={cx}
               y={cy}
               textAnchor="middle"
               dominantBaseline="central"
-              className="fill-neutral-950 text-[11px] font-semibold"
+              className={`font-mono text-[11px] font-bold ${
+                isRoot ? "fill-on-accent" : "fill-note-label"
+              }`}
             >
               {displayName(pos.note)}
             </text>

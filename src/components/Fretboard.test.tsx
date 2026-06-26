@@ -67,7 +67,7 @@ describe('Fretboard', () => {
     const { container } = render(
       <Fretboard positions={[at(1, 3, 'C')]} barres={[{ fret: 3, fromString: 1, toString: 5 }]} />,
     );
-    const barre = container.querySelector('line[class~="stroke-neutral-100/30"]') as SVGLineElement;
+    const barre = container.querySelector('line[class~="stroke-nut/25"]') as SVGLineElement;
     expect(barre).not.toBeNull();
     // A finger-bar is one vertical stroke (same x at both ends).
     expect(barre.getAttribute('x1')).toBe(barre.getAttribute('x2'));

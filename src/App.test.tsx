@@ -14,8 +14,12 @@ import { OscillatorPlayer } from './audio';
 const stepperReadout = () => screen.getByText(/^(\d+ shapes|\d+ \/ \d+)$/);
 const isShapeSelected = () => /\d+ \/ \d+/.test(stepperReadout().textContent ?? '');
 
+// Tuning + string-count controls live in the collapsible Setup panel.
+const openSetup = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole('button', { name: /setup/i }));
+
 async function enterChordModeAndSelectShape(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'chord' }));
+  await user.click(screen.getByRole('button', { name: 'Chords' }));
   expect(isShapeSelected()).toBe(false); // starts on "all notes"
   await user.click(screen.getByRole('button', { name: 'Next voicing' }));
   expect(isShapeSelected()).toBe(true); // now on a concrete shape
@@ -59,15 +63,16 @@ describe('App — chord voicing stepper reset', () => {
 
   it('resets when the tuning (string count) changes', async () => {
     await enterChordModeAndSelectShape(user);
-    // The "7" button is in the Strings row.
+    await openSetup(user);
+    // The "7" button is in the Strings row of the Setup panel.
     await user.click(screen.getByRole('button', { name: '7' }));
     expect(isShapeSelected()).toBe(false);
   });
 
   it('starts fresh (no shape) after leaving chord mode and returning', async () => {
     await enterChordModeAndSelectShape(user);
-    await user.click(screen.getByRole('button', { name: 'scale' }));
-    await user.click(screen.getByRole('button', { name: 'chord' }));
+    await user.click(screen.getByRole('button', { name: 'Scales' }));
+    await user.click(screen.getByRole('button', { name: 'Chords' }));
     expect(isShapeSelected()).toBe(false);
   });
 
@@ -93,7 +98,7 @@ describe('App — basic rendering', () => {
     const user = userEvent.setup();
     render(<App />);
     expect(screen.getByRole('button', { name: 'dorian' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'chord' }));
+    await user.click(screen.getByRole('button', { name: 'Chords' }));
     expect(screen.getByRole('button', { name: 'diminished 7' })).toBeInTheDocument();
   });
 
@@ -109,19 +114,41 @@ describe('App — basic rendering', () => {
     render(<App />);
     const pos1 = screen.getByRole('button', { name: 'Position 1' });
     await user.click(pos1);
-    expect(pos1).toHaveClass('bg-emerald-500'); // active styling = selected
+    expect(pos1).toHaveClass('bg-accent'); // active styling = selected
     const all = screen.getByRole('button', { name: 'All' });
     await user.click(all);
-    expect(all).toHaveClass('bg-emerald-500');
+    expect(all).toHaveClass('bg-accent');
   });
 
-  it('resets the tuning and retunes a single string via its dropdown', async () => {
+  it('retunes a single string via its dropdown in Setup', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: 'Reset tuning' }));
+    await user.click(screen.getByRole('button', { name: /setup/i }));
     const selects = screen.getAllByRole('combobox');
     fireEvent.change(selects[0], { target: { value: '38' } }); // low string -> D2
     expect((selects[0] as HTMLSelectElement).value).toBe('38');
+  });
+});
+
+describe('App — URL state', () => {
+  it('restores the selection from the URL on load', () => {
+    window.history.replaceState(null, '', '/?key=E&scale=dorian');
+    render(<App />);
+    expect(screen.getByRole('heading', { name: /E dorian/i })).toBeInTheDocument();
+  });
+
+  it('restores a chord selection from the URL on load', () => {
+    window.history.replaceState(null, '', '/?key=C&chord=minor7');
+    render(<App />);
+    expect(screen.getByRole('heading', { name: /C minor 7/i })).toBeInTheDocument();
+  });
+
+  it('writes the selection to the URL as picks are made', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Chords' }));
+    await user.click(screen.getByRole('button', { name: 'major 7' }));
+    expect(window.location.search).toBe('?key=A&chord=major7');
   });
 });
 
@@ -149,7 +176,7 @@ describe('App — click-to-play', () => {
   it('arpeggiates a scale: one ascending note per degree, 380ms apart', () => {
     vi.useFakeTimers();
     render(<App />); // A major by default
-    fireEvent.click(screen.getByRole('button', { name: /Play scale/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Play$/i }));
     vi.advanceTimersByTime(7 * 380);
     // Root anchored in C3..B3 (48 + pitch class), each later note the next one up.
     expect(playSpy.mock.calls.map((c: number[]) => c[0])).toEqual([57, 59, 61, 62, 64, 66, 68]);
@@ -158,8 +185,8 @@ describe('App — click-to-play', () => {
   it('strums a chord: its tones close together (25ms apart)', () => {
     vi.useFakeTimers();
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'chord' })); // A major triad
-    fireEvent.click(screen.getByRole('button', { name: /Play chord/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chords' })); // A major triad
+    fireEvent.click(screen.getByRole('button', { name: /^Strum$/i }));
     vi.advanceTimersByTime(3 * 25);
     expect(playSpy.mock.calls.map((c: number[]) => c[0])).toEqual([57, 61, 64]); // A C# E
   });

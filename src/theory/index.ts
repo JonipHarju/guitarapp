@@ -4,3 +4,4 @@ export * from './scales';
 export * from './chords';
 export * from './fretboard';
 export * from './voicings';
+export * from './positions';
