@@ -146,6 +146,8 @@ are the *definitions*, of which there are a handful:
   ~12 scales + ~12 chord types, written once.
 - **Open-string pitches** of a tuning — 6 values for standard.
 
+- **Arpeggios** Exception to be made probably here, some base arpeggio shapes are probably needed to be hardcoded **TODO**
+
 Everything else is modular arithmetic over pitch classes (mod 12):
 
 ```
